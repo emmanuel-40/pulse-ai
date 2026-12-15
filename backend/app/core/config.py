@@ -1,0 +1,34 @@
+﻿from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = "PulseAI"
+    app_env: str = "development"
+    log_level: str = "INFO"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/pulseai"
+    redis_url: str = "redis://localhost:6379/0"
+
+    # Kafka (local Redpanda now; Aiven in cloud)
+    kafka_bootstrap_servers: str = "localhost:19092"
+    kafka_security_protocol: str = "PLAINTEXT"
+    kafka_sasl_mechanism: str = ""
+    kafka_sasl_username: str = ""
+    kafka_sasl_password: str = ""
+    kafka_notes_topic: str = "pulseai.notes"
+    kafka_consumer_group: str = "pulseai-worker"
+
+    # Model/LLM services
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.1-8b-instant"
+    model_service_url: str = "http://localhost:8001"
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+settings = Settings()
