@@ -12,7 +12,7 @@ export default function App() {
             AI meeting and voice-note assistant
           </h1>
           <p className="mt-3 max-w-2xl text-sm text-slate-400 sm:text-base">
-            Create a note, then watch the API cache and invalidate it safely.
+            Capture, organize, and process notes with AI assistance.
           </p>
           <div className="mt-4">
             <ApiStatus />
@@ -25,7 +25,7 @@ export default function App() {
         </div>
 
         <p className="mt-6 text-xs text-slate-500">
-          Next milestones: worker pipeline, Kafka events, classification, RAG, and text-to-speech.
+          Notes are saved safely and processed in the background.
         </p>
       </div>
     </main>
