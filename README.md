@@ -94,13 +94,13 @@ $body = '{"title":"Demo","content":"My first note","source_type":"text"}'
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/notes -Headers $headers -Body $body
 ```
 
-## Milestone 3 (current)
+## Milestone 3 (done)
 
 - Redis read-through cache for `GET /api/notes` and `GET /api/notes/{id}`
 - Version-based list invalidation, so no `KEYS` scan is needed
 - Item cache invalidation on create and status transitions
 - Cache failures degrade gracefully, so Redis downtime does not break the API
-- React UI to create notes with a generated idempotency key
+- React UI to create notes with request keys handled internally
 - React UI to list notes with status badges
 - 13 backend tests passing and frontend production build passing
 
@@ -120,6 +120,16 @@ Creating or changing a note increments the list version and deletes the item key
 cd backend
 .\.venv\Scripts\python -c "import redis; r=redis.Redis.from_url('redis://localhost:6379/0', decode_responses=True); print(sorted(r.keys('notes:*')))"
 ```
+
+## Milestone 3.5 (current)
+
+- Frontend migrated from JavaScript to TypeScript
+- Tailwind CSS added for responsive styling
+- Typed API client with Zod response validation
+- TanStack Query manages server state and cache invalidation
+- Components split into `ApiStatus`, `NoteForm`, `NoteList`, and `NoteCard`
+- Idempotency keys are generated inside the client and are not shown to users
+- TypeScript type checking and production build pass
 
 ## Local run
 

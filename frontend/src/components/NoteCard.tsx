@@ -1,0 +1,29 @@
+import type { Note, NoteStatus } from "../types";
+
+const statusStyles: Record<NoteStatus, string> = {
+  pending: "bg-slate-800 text-blue-200",
+  processing: "bg-amber-950 text-amber-200",
+  completed: "bg-emerald-950 text-emerald-300",
+  failed: "bg-rose-950 text-rose-300",
+};
+
+export function NoteCard({ note }: { note: Note }) {
+  return (
+    <article className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <strong className="text-slate-100">{note.title || "Untitled note"}</strong>
+        <span className={`badge ${statusStyles[note.status]}`}>{note.status}</span>
+      </div>
+
+      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">
+        {note.content}
+      </p>
+
+      <p className="mt-3 text-xs text-slate-500">
+        {note.source_type} / {new Date(note.created_at).toLocaleString()}
+      </p>
+
+      <code className="mt-2 block break-all text-xs text-emerald-300">{note.id}</code>
+    </article>
+  );
+}
