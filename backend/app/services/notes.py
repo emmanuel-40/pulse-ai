@@ -1,0 +1,95 @@
+import hashlib
+import json
+from datetime import datetime, timezone
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.errors import IdempotencyConflict, InvalidStatusTransition, NoteNotFound
+from app.models.idempotency import IdempotencyKey
+from app.models.note import ALLOWED_TRANSITIONS, Note, NoteStatus
+from app.schemas.note import NoteCreate
+
+
+def _request_fingerprint(payload: NoteCreate) -> str:
+    raw = json.dumps(
+        payload.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def create_note(db: Session, payload: NoteCreate, idempotency_key: str) -> Note:
+    fingerprint = _request_fingerprint(payload)
+
+    try:
+        note = Note(
+            title=payload.title,
+            content=payload.content,
+            source_type=payload.source_type,
+        )
+        db.add(note)
+        db.flush()
+
+        db.add(
+            IdempotencyKey(
+                key=idempotency_key,
+                request_fingerprint=fingerprint,
+                note_id=note.id,
+            )
+        )
+        db.commit()
+        db.refresh(note)
+        return note
+    except IntegrityError:
+        db.rollback()
+
+        existing = db.scalar(select(IdempotencyKey).where(IdempotencyKey.key == idempotency_key))
+        if existing is None:
+            raise
+
+        if existing.request_fingerprint != fingerprint:
+            raise IdempotencyConflict() from None
+
+        note = db.get(Note, existing.note_id)
+        if note is None:
+            raise IdempotencyConflict("Stored idempotency record has no matching note") from None
+        return note
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_note(db: Session, note_id: UUID) -> Note:
+    note = db.get(Note, note_id)
+    if note is None:
+        raise NoteNotFound()
+    return note
+
+
+def list_notes(db: Session, limit: int = 20, offset: int = 0) -> list[Note]:
+    stmt = select(Note).order_by(Note.created_at.desc(), Note.id.desc()).limit(limit).offset(offset)
+    return list(db.scalars(stmt).all())
+
+
+def transition_note_status(
+    db: Session,
+    note_id: UUID,
+    expected_status: NoteStatus,
+    new_status: NoteStatus,
+) -> bool:
+    if new_status not in ALLOWED_TRANSITIONS.get(expected_status, set()):
+        raise InvalidStatusTransition(
+            f"Cannot move note from {expected_status.value} to {new_status.value}"
+        )
+
+    result = db.execute(
+        update(Note)
+        .where(Note.id == note_id, Note.status == expected_status)
+        .values(status=new_status, updated_at=datetime.now(timezone.utc))
+    )
+    db.commit()
+    return result.rowcount == 1

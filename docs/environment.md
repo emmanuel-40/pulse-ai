@@ -1,4 +1,4 @@
-﻿## Environment setup
+## Environment setup
 
 This project uses environment variables. Never commit real secrets.
 

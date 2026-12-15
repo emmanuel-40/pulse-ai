@@ -1,0 +1,61 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.core.errors import IdempotencyConflict, NoteNotFound
+from app.db.session import get_db
+from app.schemas.note import NoteCreate, NoteOut
+from app.services.notes import create_note, get_note, list_notes
+
+router = APIRouter(prefix="/api/notes", tags=["notes"])
+
+
+def _to_out(note) -> NoteOut:
+    return NoteOut(
+        id=str(note.id),
+        title=note.title,
+        source_type=note.source_type,
+        content=note.content,
+        status=note.status,
+        created_at=note.created_at.isoformat(),
+        updated_at=note.updated_at.isoformat(),
+    )
+
+
+@router.post("", response_model=NoteOut, status_code=status.HTTP_201_CREATED)
+def create_note_endpoint(
+    payload: NoteCreate,
+    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+) -> NoteOut:
+    if not 8 <= len(idempotency_key) <= 128:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Idempotency-Key must be between 8 and 128 characters",
+        )
+
+    try:
+        note = create_note(db, payload, idempotency_key)
+    except IdempotencyConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.message) from exc
+
+    return _to_out(note)
+
+
+@router.get("", response_model=list[NoteOut])
+def list_notes_endpoint(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> list[NoteOut]:
+    return [_to_out(note) for note in list_notes(db, limit=limit, offset=offset)]
+
+
+@router.get("/{note_id}", response_model=NoteOut)
+def get_note_endpoint(note_id: UUID, db: Session = Depends(get_db)) -> NoteOut:
+    try:
+        note = get_note(db, note_id)
+    except NoteNotFound as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.message) from exc
+    return _to_out(note)

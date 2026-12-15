@@ -1,4 +1,4 @@
-﻿# PulseAI
+# PulseAI
 
 PulseAI is an AI meeting/voice-note assistant built as a full-stack, AI-engineering portfolio project.
 
@@ -54,7 +54,7 @@ infra/          docker-compose + k8s manifests
 docs/           Architecture, model card, runbook
 ```
 
-## Milestone 1 (current)
+## Milestone 1 (done)
 
 - Repo scaffold
 - FastAPI health endpoint
@@ -63,7 +63,38 @@ docs/           Architecture, model card, runbook
 - Basic React page that calls the API
 - Initial tests
 
-## Local run (Milestone 1)
+## Milestone 2 (current)
+
+- `notes` table with UUID ids, status, timestamps, and indexes
+- `idempotency_keys` table with a unique key and request fingerprint
+- `POST /api/notes` requires an `Idempotency-Key` header
+- Retrying the same request returns the same note instead of creating a duplicate
+- Reusing a key with different content returns `409 Conflict`
+- `GET /api/notes` supports `limit` and `offset` pagination
+- `GET /api/notes/{id}` fetches one note
+- Atomic status transition helper uses `UPDATE ... WHERE status = expected` so only one worker can win a state change
+- Alembic migration applied to local Postgres
+- 9 backend tests passing
+
+### Run migrations
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m alembic upgrade head
+```
+
+### Create a note
+
+```powershell
+$headers = @{
+  'Idempotency-Key' = 'idem-demo-0001'
+  'Content-Type' = 'application/json'
+}
+$body = '{"title":"Demo","content":"My first note","source_type":"text"}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/notes -Headers $headers -Body $body
+```
+
+## Local run
 
 You already have **PostgreSQL app** and **Redis in Docker**. Use them.
 
