@@ -131,7 +131,7 @@ cd backend
 - Idempotency keys are generated inside the client and are not shown to users
 - TypeScript type checking and production build pass
 
-## Milestone 4 (current)
+## Milestone 4 (done)
 
 - Transactional outbox writes `note.created` in the same database transaction as the note
 - Worker publishes pending outbox events with retry backoff and a dead-letter path
@@ -143,6 +143,24 @@ cd backend
 - Failed events move notes to `failed` and publish to `pulseai.notes.dlq`
 - API returns summary and keywords, so the UI shows the processing result
 - 19 backend tests passing
+
+## Milestone 5 (current)
+
+- Added a separate `model-service/` FastAPI app with `POST /analyze`
+- Model service returns summary, action items, keywords, category, and model version
+- Worker calls the model service when available and falls back to local rules when it is not
+- Added `action_items` and `category` to `note_analyses`, API responses, and the UI
+- This keeps AI inference isolated from the main API and makes Hugging Face Spaces deployment easy later
+
+### Run the model service
+
+```powershell
+cd model-service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8001
+```
 
 ### Run the worker
 

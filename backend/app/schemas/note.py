@@ -20,4 +20,6 @@ class NoteOut(BaseModel):
     created_at: str
     updated_at: str
     summary: str | None = None
+    action_items: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
+    category: str | None = None

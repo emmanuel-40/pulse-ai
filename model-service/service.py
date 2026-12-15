@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import re
+
+from schemas import AnalyzeRequest, AnalyzeResponse
+
+STOP_WORDS = {
+    "about", "after", "again", "also", "and", "are", "because", "been", "before",
+    "being", "between", "could", "did", "does", "doing", "from", "had", "has",
+    "have", "into", "its", "just", "more", "most", "much", "not", "now", "only",
+    "other", "our", "out", "over", "really", "same", "should", "some", "such",
+    "than", "that", "the", "their", "them", "then", "there", "these", "they",
+    "this", "those", "through", "too", "under", "very", "was", "were", "what",
+    "when", "where", "which", "while", "who", "will", "with", "your", "you",
+}
+
+ACTION_MARKERS = (
+    "action:",
+    "todo:",
+    "to do:",
+    "follow up",
+    "need to",
+    "needs to",
+    "should",
+    "must",
+    "please",
+    "will ",
+    "let's ",
+)
+
+CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
+    ("meeting", ("meeting", "agenda", "minutes", "standup", "sync", "call", "transcript")),
+    ("support", ("bug", "error", "issue", "customer", "support", "broken", "fix")),
+    ("planning", ("plan", "roadmap", "deadline", "launch", "milestone", "goal", "ship")),
+    ("personal", ("remind", "buy", "appointment", "personal", "family")),
+]
+
+
+def _sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
+    return [part.strip(" -\t") for part in parts if part.strip(" -\t")]
+
+
+def build_summary(content: str) -> str:
+    sentences = _sentences(content)
+    if not sentences:
+        words = content.split()
+        if not words:
+            return "Empty note"
+        snippet = " ".join(words[:40])
+        return snippet if len(words) <= 40 else f"{snippet}..."
+
+    summary = " ".join(sentences[:2])
+    words = summary.split()
+    if len(words) > 45:
+        return " ".join(words[:45]) + "..."
+    return summary
+
+
+def extract_action_items(content: str) -> list[str]:
+    items: list[str] = []
+    seen: set[str] = set()
+
+    for raw in _sentences(content):
+        line = raw.strip()
+        lowered = line.lower()
+        is_bullet = bool(re.match(r"^[-*]\s+", line)) or bool(re.match(r"^\d+[.)]\s+", line))
+        cleaned = re.sub(r"^[-*\d.)\s]+", "", line).strip()
+        if not cleaned:
+            continue
+
+        looks_like_action = is_bullet or any(marker in lowered for marker in ACTION_MARKERS)
+        if not looks_like_action:
+            continue
+
+        key = cleaned.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(cleaned[:180])
+        if len(items) == 5:
+            break
+
+    return items
+
+
+def extract_keywords(content: str) -> list[str]:
+    tokens = re.findall(r"[a-zA-Z][a-zA-Z0-9'-]{2,}", content.lower())
+    unique = dict.fromkeys(token for token in tokens if token not in STOP_WORDS)
+    return list(unique)[:8]
+
+
+def detect_category(content: str) -> str:
+    lowered = content.lower()
+    for category, markers in CATEGORY_RULES:
+        if any(marker in lowered for marker in markers):
+            return category
+    return "general"
+
+
+def analyze_text(request: AnalyzeRequest) -> AnalyzeResponse:
+    content = request.content.strip()
+    return AnalyzeResponse(
+        summary=build_summary(content),
+        action_items=extract_action_items(content),
+        keywords=extract_keywords(content),
+        category=detect_category(content),
+        model_version="model-service-rules-v1",
+    )

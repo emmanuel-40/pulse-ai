@@ -33,7 +33,9 @@ def _to_out(note) -> NoteOut:
         created_at=note.created_at.isoformat(),
         updated_at=note.updated_at.isoformat(),
         summary=analysis.summary if analysis else None,
+        action_items=analysis.action_items if analysis else [],
         keywords=analysis.keywords if analysis else [],
+        category=analysis.category if analysis else None,
     )
 
 

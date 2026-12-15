@@ -14,9 +14,10 @@ from app.models.note_analysis import NoteAnalysis
 from app.models.processed_event import ProcessedEvent
 from app.services.broker import Broker, BrokerMessage
 from app.services.cache import Cache, safe_invalidate
+from app.services.model_client import analyze_note
 from app.services.notes import transition_note_status
 
-MODEL_VERSION = "local-rule-v1"
+MODEL_VERSION = "local-rules-v1"
 
 STOP_WORDS = {
     "about", "after", "again", "also", "and", "are", "because", "been", "before",
@@ -25,22 +26,107 @@ STOP_WORDS = {
     "other", "our", "out", "over", "really", "same", "should", "some", "such",
     "than", "that", "the", "their", "them", "then", "there", "these", "they",
     "this", "those", "through", "too", "under", "very", "was", "were", "what",
-    "when", "where", "which", "while", "who", "will", "with", "your",
+    "when", "where", "which", "while", "who", "will", "with", "your", "you",
 }
+
+ACTION_MARKERS = (
+    "action:", "todo:", "to do:", "follow up", "need to", "needs to",
+    "should", "must", "please", "will ", "let's ",
+)
+
+CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
+    ("meeting", ("meeting", "agenda", "minutes", "standup", "sync", "call", "transcript")),
+    ("support", ("bug", "error", "issue", "customer", "support", "broken", "fix")),
+    ("planning", ("plan", "roadmap", "deadline", "launch", "milestone", "goal", "ship")),
+    ("personal", ("remind", "buy", "appointment", "personal", "family")),
+]
+
+
+def _sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
+    return [part.strip(" -\t") for part in parts if part.strip(" -\t")]
 
 
 def build_summary(content: str) -> str:
-    words = content.split()
-    if not words:
-        return "Empty note"
-    summary = " ".join(words[:40])
-    return summary if len(words) <= 40 else f"{summary}..."
+    sentences = _sentences(content)
+    if not sentences:
+        words = content.split()
+        if not words:
+            return "Empty note"
+        snippet = " ".join(words[:40])
+        return snippet if len(words) <= 40 else f"{snippet}..."
+    summary = " ".join(sentences[:2])
+    words = summary.split()
+    if len(words) > 45:
+        return " ".join(words[:45]) + "..."
+    return summary
+
+
+def extract_action_items(content: str) -> list[str]:
+    items: list[str] = []
+    seen: set[str] = set()
+    for raw in _sentences(content):
+        line = raw.strip()
+        lowered = line.lower()
+        is_bullet = bool(re.match(r"^[-*]\s+", line)) or bool(re.match(r"^\d+[.)]\s+", line))
+        cleaned = re.sub(r"^[-*\d.)\s]+", "", line).strip()
+        if not cleaned:
+            continue
+        looks_like_action = is_bullet or any(marker in lowered for marker in ACTION_MARKERS)
+        if not looks_like_action:
+            continue
+        key = cleaned.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(cleaned[:180])
+        if len(items) == 5:
+            break
+    return items
 
 
 def extract_keywords(content: str) -> list[str]:
     tokens = re.findall(r"[a-zA-Z][a-zA-Z0-9'-]{2,}", content.lower())
     unique = dict.fromkeys(token for token in tokens if token not in STOP_WORDS)
     return list(unique)[:8]
+
+
+def detect_category(content: str) -> str:
+    lowered = content.lower()
+    for category, markers in CATEGORY_RULES:
+        if any(marker in lowered for marker in markers):
+            return category
+    return "general"
+
+
+def analyze_locally(content: str) -> dict[str, object]:
+    return {
+        "summary": build_summary(content),
+        "action_items": extract_action_items(content),
+        "keywords": extract_keywords(content),
+        "category": detect_category(content),
+        "model_version": MODEL_VERSION,
+    }
+
+
+def analyze_content(note: Note) -> dict[str, object]:
+    payload = {
+        "note_id": str(note.id),
+        "title": note.title,
+        "content": note.content,
+        "source_type": note.source_type,
+    }
+    result = analyze_note(payload)
+    if result is None:
+        return analyze_locally(note.content)
+
+    return {
+        "summary": str(result.get("summary") or build_summary(note.content)),
+        "action_items": [str(item) for item in (result.get("action_items") or [])][:5],
+        "keywords": [str(item) for item in (result.get("keywords") or [])][:8],
+        "category": str(result.get("category") or detect_category(note.content)),
+        "model_version": str(result.get("model_version") or MODEL_VERSION),
+    }
 
 
 def _publish_dlq(broker: Broker, message: BrokerMessage, error: str) -> bool:
@@ -121,12 +207,15 @@ def process_event(
         if note is None:
             raise RuntimeError("Note disappeared after claim")
 
+        analysis = analyze_content(note)
         db.merge(
             NoteAnalysis(
                 note_id=note_id,
-                summary=build_summary(note.content),
-                keywords=extract_keywords(note.content),
-                model_version=MODEL_VERSION,
+                summary=str(analysis["summary"]),
+                action_items=list(analysis["action_items"]),
+                keywords=list(analysis["keywords"]),
+                category=str(analysis["category"]),
+                model_version=str(analysis["model_version"]),
             )
         )
         db.commit()

@@ -20,7 +20,9 @@ class NoteAnalysis(Base):
         primary_key=True,
     )
     summary: Mapped[str] = mapped_column(Text, nullable=False)
-    keywords: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    action_items: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    keywords: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    category: Mapped[str] = mapped_column(String(50), nullable=False, default="general")
     model_version: Mapped[str] = mapped_column(String(50), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

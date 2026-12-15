@@ -9,10 +9,10 @@ export default function App() {
         <header className="mb-6">
           <p className="eyebrow">PulseAI</p>
           <h1 className="mt-2 text-3xl font-bold text-slate-50 sm:text-4xl">
-            AI meeting and voice-note assistant
+            AI notes assistant
           </h1>
           <p className="mt-3 max-w-2xl text-sm text-slate-400 sm:text-base">
-            Capture, organize, and process notes with AI assistance.
+            Turn meeting notes, transcripts, and voice notes into clear summaries and action items.
           </p>
           <div className="mt-4">
             <ApiStatus />

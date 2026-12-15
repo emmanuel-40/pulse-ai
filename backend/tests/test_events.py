@@ -55,8 +55,12 @@ def test_processing_completes_note_and_exposes_analysis(
     db_session: Session,
     cache: InMemoryCache,
     broker: InMemoryBroker,
+    monkeypatch,
 ) -> None:
     from app.services.notes import create_note
+    from app.services import processing
+
+    monkeypatch.setattr(processing, "analyze_note", lambda payload: None)
 
     note = create_note(db_session, _create(db_session, cache), "idem-events-0003", cache)
     publish_pending(db_session, broker)
@@ -72,6 +76,8 @@ def test_processing_completes_note_and_exposes_analysis(
     assert analysis is not None
     assert "Kafka" in analysis.summary
     assert "kafka" in analysis.keywords
+    assert analysis.category == "general"
+    assert analysis.model_version == "local-rules-v1"
 
 
 def test_duplicate_event_is_ignored(

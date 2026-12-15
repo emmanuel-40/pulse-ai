@@ -53,7 +53,7 @@ export function NoteForm() {
     <section className="panel">
       <h2 className="text-xl font-semibold text-slate-100">New note</h2>
       <p className="mt-2 text-sm text-slate-400">
-        Create a note and follow its processing status.
+        Paste a meeting note or transcript. PulseAI will summarize it in the background.
       </p>
 
       <form className="mt-5 flex flex-col gap-4" onSubmit={handleSubmit}>
