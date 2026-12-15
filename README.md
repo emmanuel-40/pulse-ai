@@ -63,7 +63,7 @@ docs/           Architecture, model card, runbook
 - Basic React page that calls the API
 - Initial tests
 
-## Milestone 2 (current)
+## Milestone 2 (done)
 
 - `notes` table with UUID ids, status, timestamps, and indexes
 - `idempotency_keys` table with a unique key and request fingerprint
@@ -92,6 +92,33 @@ $headers = @{
 }
 $body = '{"title":"Demo","content":"My first note","source_type":"text"}'
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/notes -Headers $headers -Body $body
+```
+
+## Milestone 3 (current)
+
+- Redis read-through cache for `GET /api/notes` and `GET /api/notes/{id}`
+- Version-based list invalidation, so no `KEYS` scan is needed
+- Item cache invalidation on create and status transitions
+- Cache failures degrade gracefully, so Redis downtime does not break the API
+- React UI to create notes with a generated idempotency key
+- React UI to list notes with status badges
+- 13 backend tests passing and frontend production build passing
+
+### Cache keys
+
+```text
+notes:list:version
+notes:list:{version}:{limit}:{offset}
+notes:item:{note_id}
+```
+
+Creating or changing a note increments the list version and deletes the item key. The old list cache becomes unreachable immediately.
+
+### Verify Redis locally
+
+```powershell
+cd backend
+.\.venv\Scripts\python -c "import redis; r=redis.Redis.from_url('redis://localhost:6379/0', decode_responses=True); print(sorted(r.keys('notes:*')))"
 ```
 
 ## Local run

@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app import models  # noqa: F401
 from app.db.session import Base, get_db
 from app.main import create_app
+from app.services.cache import InMemoryCache, get_cache
 
 
 @pytest.fixture()
@@ -34,11 +35,20 @@ def db_session():
 
 
 @pytest.fixture()
-def client(db_session):
+def cache():
+    return InMemoryCache()
+
+
+@pytest.fixture()
+def client(db_session, cache):
     app = create_app()
 
     def override_get_db():
         yield db_session
 
+    def override_get_cache():
+        yield cache
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_cache] = override_get_cache
     return TestClient(app)

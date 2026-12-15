@@ -11,6 +11,7 @@ from app.core.errors import IdempotencyConflict, InvalidStatusTransition, NoteNo
 from app.models.idempotency import IdempotencyKey
 from app.models.note import ALLOWED_TRANSITIONS, Note, NoteStatus
 from app.schemas.note import NoteCreate
+from app.services.cache import Cache, safe_invalidate
 
 
 def _request_fingerprint(payload: NoteCreate) -> str:
@@ -22,7 +23,12 @@ def _request_fingerprint(payload: NoteCreate) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def create_note(db: Session, payload: NoteCreate, idempotency_key: str) -> Note:
+def create_note(
+    db: Session,
+    payload: NoteCreate,
+    idempotency_key: str,
+    cache: Cache | None = None,
+) -> Note:
     fingerprint = _request_fingerprint(payload)
 
     try:
@@ -43,6 +49,8 @@ def create_note(db: Session, payload: NoteCreate, idempotency_key: str) -> Note:
         )
         db.commit()
         db.refresh(note)
+        if cache is not None:
+            safe_invalidate(cache, note.id)
         return note
     except IntegrityError:
         db.rollback()
@@ -57,6 +65,8 @@ def create_note(db: Session, payload: NoteCreate, idempotency_key: str) -> Note:
         note = db.get(Note, existing.note_id)
         if note is None:
             raise IdempotencyConflict("Stored idempotency record has no matching note") from None
+        if cache is not None:
+            safe_invalidate(cache, note.id)
         return note
     except Exception:
         db.rollback()
@@ -80,6 +90,7 @@ def transition_note_status(
     note_id: UUID,
     expected_status: NoteStatus,
     new_status: NoteStatus,
+    cache: Cache | None = None,
 ) -> bool:
     if new_status not in ALLOWED_TRANSITIONS.get(expected_status, set()):
         raise InvalidStatusTransition(
@@ -92,4 +103,6 @@ def transition_note_status(
         .values(status=new_status, updated_at=datetime.now(timezone.utc))
     )
     db.commit()
+    if result.rowcount == 1 and cache is not None:
+        safe_invalidate(cache, note_id)
     return result.rowcount == 1
