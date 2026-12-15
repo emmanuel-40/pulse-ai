@@ -30,7 +30,7 @@ export function NoteList() {
       {isPending && !error && <p className="mt-4 text-sm text-slate-400">Loading notes...</p>}
 
       {!isPending && !error && data?.length === 0 && (
-        <p className="mt-4 text-sm text-slate-400">No notes yet. Create one on the left.</p>
+        <p className="mt-4 text-sm text-slate-400">No notes yet. Create your first note to get started.</p>
       )}
 
       {!error && data && data.length > 0 && (

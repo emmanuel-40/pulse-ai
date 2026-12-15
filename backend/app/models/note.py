@@ -1,9 +1,13 @@
 import enum
 import uuid
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, Enum, String, Text, Uuid
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+if TYPE_CHECKING:
+    from app.models.note_analysis import NoteAnalysis
 
 from app.db.session import Base
 
@@ -49,4 +53,10 @@ class Note(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    analysis: Mapped["NoteAnalysis | None"] = relationship(
+        back_populates="note",
+        uselist=False,
+        cascade="all, delete-orphan",
     )

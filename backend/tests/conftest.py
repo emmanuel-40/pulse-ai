@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app import models  # noqa: F401
 from app.db.session import Base, get_db
 from app.main import create_app
+from app.services.broker import InMemoryBroker
 from app.services.cache import InMemoryCache, get_cache
 
 
@@ -37,6 +38,11 @@ def db_session():
 @pytest.fixture()
 def cache():
     return InMemoryCache()
+
+
+@pytest.fixture()
+def broker():
+    return InMemoryBroker()
 
 
 @pytest.fixture()

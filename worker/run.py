@@ -1,0 +1,62 @@
+import argparse
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+
+from app.core.config import settings  # noqa: E402
+from app.db.session import SessionLocal  # noqa: E402
+from app.services.broker import build_broker  # noqa: E402
+from app.services.cache import get_cache  # noqa: E402
+from app.services.outbox import publish_pending  # noqa: E402
+from app.services.processing import process_event  # noqa: E402
+
+
+def run_once(broker, cache) -> tuple[int, list[str]]:
+    db = SessionLocal()
+    try:
+        published = publish_pending(db, broker)
+        messages = broker.consume(
+            settings.kafka_notes_topic,
+            settings.kafka_consumer_group,
+            max_messages=20,
+            timeout_ms=1000,
+        )
+
+        results: list[str] = []
+        for message in messages:
+            result = process_event(db, message, broker, cache)
+            broker.ack(message)
+            results.append(result)
+        return published, results
+    finally:
+        db.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="PulseAI outbox publisher and event worker")
+    parser.add_argument("--once", action="store_true", help="Run one poll cycle and exit")
+    parser.add_argument("--interval", type=float, default=1.0, help="Seconds between poll cycles")
+    args = parser.parse_args()
+
+    broker = build_broker()
+    cache = get_cache()
+
+    try:
+        while True:
+            published, results = run_once(broker, cache)
+            if published or results:
+                print(f"published={published} processed={results}")
+
+            if args.once:
+                break
+            time.sleep(args.interval)
+    except KeyboardInterrupt:
+        print("worker stopped")
+    finally:
+        broker.close()
+
+
+if __name__ == "__main__":
+    main()

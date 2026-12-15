@@ -24,12 +24,14 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 DATABASE_URL=postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/pulseai
 REDIS_URL=redis://localhost:6379/0
 
+EVENT_BROKER=memory
 KAFKA_BOOTSTRAP_SERVERS=localhost:19092
 KAFKA_SECURITY_PROTOCOL=PLAINTEXT
 KAFKA_SASL_MECHANISM=
 KAFKA_SASL_USERNAME=
 KAFKA_SASL_PASSWORD=
 KAFKA_NOTES_TOPIC=pulseai.notes
+KAFKA_DLQ_TOPIC=pulseai.notes.dlq
 KAFKA_CONSUMER_GROUP=pulseai-worker
 
 GROQ_API_KEY=
@@ -38,6 +40,8 @@ MODEL_SERVICE_URL=http://localhost:8001
 ```
 
 Use your real local Postgres password in `backend/.env` only.
+
+`EVENT_BROKER=memory` runs the full outbox and consumer flow without Kafka. To use local Redpanda or Aiven, set `EVENT_BROKER=kafka` and fill the Kafka values.
 
 ### 3. Frontend env
 Create `frontend/.env`:
@@ -76,6 +80,7 @@ Use the same variable names, but different values per environment. Never put rea
 - `APP_ENV=production`
 - `DATABASE_URL=` Neon Postgres URL (includes TLS)
 - `REDIS_URL=` Upstash/Redis provider URL
+- `EVENT_BROKER=kafka`
 - `KAFKA_BOOTSTRAP_SERVERS=` Aiven bootstrap server
 - `KAFKA_SECURITY_PROTOCOL=SASL_SSL`
 - `KAFKA_SASL_MECHANISM=SCRAM-SHA-256`

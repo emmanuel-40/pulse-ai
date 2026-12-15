@@ -18,6 +18,8 @@ export const noteSchema = z.object({
   status: noteStatusSchema,
   created_at: z.string(),
   updated_at: z.string(),
+  summary: z.string().nullable().default(null),
+  keywords: z.array(z.string()).default([]),
 });
 export type Note = z.infer<typeof noteSchema>;
 

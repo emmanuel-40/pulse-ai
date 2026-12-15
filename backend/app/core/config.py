@@ -10,13 +10,15 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/pulseai"
     redis_url: str = "redis://localhost:6379/0"
 
-    # Kafka (local Redpanda now; Aiven in cloud)
+    # Kafka (local Redpanda when available; Aiven in cloud)
+    event_broker: str = "memory"
     kafka_bootstrap_servers: str = "localhost:19092"
     kafka_security_protocol: str = "PLAINTEXT"
     kafka_sasl_mechanism: str = ""
     kafka_sasl_username: str = ""
     kafka_sasl_password: str = ""
     kafka_notes_topic: str = "pulseai.notes"
+    kafka_dlq_topic: str = "pulseai.notes.dlq"
     kafka_consumer_group: str = "pulseai-worker"
 
     # Model/LLM services

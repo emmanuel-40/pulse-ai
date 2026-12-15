@@ -5,13 +5,14 @@ from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import IdempotencyConflict, InvalidStatusTransition, NoteNotFound
 from app.models.idempotency import IdempotencyKey
 from app.models.note import ALLOWED_TRANSITIONS, Note, NoteStatus
 from app.schemas.note import NoteCreate
 from app.services.cache import Cache, safe_invalidate
+from app.services.outbox import enqueue_note_created
 
 
 def _request_fingerprint(payload: NoteCreate) -> str:
@@ -47,6 +48,7 @@ def create_note(
                 note_id=note.id,
             )
         )
+        enqueue_note_created(db, note)
         db.commit()
         db.refresh(note)
         if cache is not None:
@@ -74,14 +76,24 @@ def create_note(
 
 
 def get_note(db: Session, note_id: UUID) -> Note:
-    note = db.get(Note, note_id)
+    note = db.scalar(
+        select(Note)
+        .where(Note.id == note_id)
+        .options(selectinload(Note.analysis))
+    )
     if note is None:
         raise NoteNotFound()
     return note
 
 
 def list_notes(db: Session, limit: int = 20, offset: int = 0) -> list[Note]:
-    stmt = select(Note).order_by(Note.created_at.desc(), Note.id.desc()).limit(limit).offset(offset)
+    stmt = (
+        select(Note)
+        .options(selectinload(Note.analysis))
+        .order_by(Note.created_at.desc(), Note.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
     return list(db.scalars(stmt).all())
 
 

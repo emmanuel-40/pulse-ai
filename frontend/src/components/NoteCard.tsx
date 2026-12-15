@@ -19,6 +19,26 @@ export function NoteCard({ note }: { note: Note }) {
         {note.content}
       </p>
 
+      {note.summary && (
+        <div className="mt-3 rounded-lg border border-sky-900 bg-sky-950/40 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-sky-300">Summary</p>
+          <p className="mt-1 text-sm text-slate-300">{note.summary}</p>
+        </div>
+      )}
+
+      {note.keywords.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {note.keywords.map((keyword) => (
+            <span
+              key={keyword}
+              className="rounded-full bg-slate-800 px-2 py-1 text-xs text-slate-300"
+            >
+              {keyword}
+            </span>
+          ))}
+        </div>
+      )}
+
       <p className="mt-3 text-xs text-slate-500">
         {note.source_type} / {new Date(note.created_at).toLocaleString()}
       </p>

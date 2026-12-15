@@ -23,6 +23,7 @@ router = APIRouter(prefix="/api/notes", tags=["notes"])
 
 
 def _to_out(note) -> NoteOut:
+    analysis = getattr(note, "analysis", None)
     return NoteOut(
         id=str(note.id),
         title=note.title,
@@ -31,6 +32,8 @@ def _to_out(note) -> NoteOut:
         status=note.status,
         created_at=note.created_at.isoformat(),
         updated_at=note.updated_at.isoformat(),
+        summary=analysis.summary if analysis else None,
+        keywords=analysis.keywords if analysis else [],
     )
 
 

@@ -19,3 +19,5 @@ class NoteOut(BaseModel):
     status: NoteStatus
     created_at: str
     updated_at: str
+    summary: str | None = None
+    keywords: list[str] = Field(default_factory=list)

@@ -121,7 +121,7 @@ cd backend
 .\.venv\Scripts\python -c "import redis; r=redis.Redis.from_url('redis://localhost:6379/0', decode_responses=True); print(sorted(r.keys('notes:*')))"
 ```
 
-## Milestone 3.5 (current)
+## Milestone 3.5 (done)
 
 - Frontend migrated from JavaScript to TypeScript
 - Tailwind CSS added for responsive styling
@@ -130,6 +130,44 @@ cd backend
 - Components split into `ApiStatus`, `NoteForm`, `NoteList`, and `NoteCard`
 - Idempotency keys are generated inside the client and are not shown to users
 - TypeScript type checking and production build pass
+
+## Milestone 4 (current)
+
+- Transactional outbox writes `note.created` in the same database transaction as the note
+- Worker publishes pending outbox events with retry backoff and a dead-letter path
+- Kafka adapter supports local Redpanda and Aiven SASL settings
+- In-memory broker keeps the full pipeline runnable locally without Docker networking
+- Consumer deduplication uses a unique `processed_events.event_id` key
+- Atomic claim moves a note from `pending` to `processing` only once
+- Worker stores summary and keywords in `note_analyses`
+- Failed events move notes to `failed` and publish to `pulseai.notes.dlq`
+- API returns summary and keywords, so the UI shows the processing result
+- 19 backend tests passing
+
+### Run the worker
+
+```powershell
+cd backend
+.\.venv\Scripts\python ..\worker\run.py --once
+```
+
+For a long running worker:
+
+```powershell
+.\.venv\Scripts\python ..\worker\run.py
+```
+
+Set `EVENT_BROKER=kafka` in the worker environment when Redpanda or Aiven is available. The default local adapter is `memory`.
+
+### Event tables
+
+```text
+outbox_events
+processed_events
+note_analyses
+```
+
+The outbox is the source of truth for publishing. The processed event key is the source of truth for deduplication.
 
 ## Local run
 
