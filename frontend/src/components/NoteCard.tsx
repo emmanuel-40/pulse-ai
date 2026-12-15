@@ -42,8 +42,6 @@ export function NoteCard({ note }: { note: Note }) {
       <p className="mt-3 text-xs text-slate-500">
         {note.source_type} / {new Date(note.created_at).toLocaleString()}
       </p>
-
-      <code className="mt-2 block break-all text-xs text-emerald-300">{note.id}</code>
     </article>
   );
 }
