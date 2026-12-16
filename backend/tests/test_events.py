@@ -57,8 +57,8 @@ def test_processing_completes_note_and_exposes_analysis(
     broker: InMemoryBroker,
     monkeypatch,
 ) -> None:
-    from app.services.notes import create_note
     from app.services import processing
+    from app.services.notes import create_note
 
     monkeypatch.setattr(processing, "analyze_note", lambda payload: None)
 

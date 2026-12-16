@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import re
 
+from category_model import predict_category
+from config import settings
+from hf_nlp import summarize_with_finetuned, summarize_with_hf
 from schemas import AnalyzeRequest, AnalyzeResponse
 
 STOP_WORDS = {
@@ -100,10 +103,34 @@ def detect_category(content: str) -> str:
 
 def analyze_text(request: AnalyzeRequest) -> AnalyzeResponse:
     content = request.content.strip()
+
+    summary = None
+    summary_model = "rules-sum"
+
+    # Prefer local fine-tuned summarizer (Track B) when available.
+    summary = summarize_with_finetuned(content)
+    if summary:
+        summary_model = "ft-sum:t5-small"
+
+    # Optional HF pretrained summarizer fallback/engine path.
+    if not summary and settings.analyzer_engine.lower() == "hf":
+        summary = summarize_with_hf(content)
+        if summary:
+            summary_model = f"hf-sum:{settings.hf_summarization_model}"
+
+    if not summary:
+        summary = build_summary(content)
+        if summary_model == "rules-sum" and settings.analyzer_engine.lower() == "hf":
+            summary_model = f"rules-sum-fallback:{settings.hf_summarization_model}"
+
+    predicted_category, category_model = predict_category(content)
+    category = predicted_category or detect_category(content)
+    category_model = category_model or "rules-category"
+
     return AnalyzeResponse(
-        summary=build_summary(content),
+        summary=summary,
         action_items=extract_action_items(content),
         keywords=extract_keywords(content),
-        category=detect_category(content),
-        model_version="model-service-rules-v1",
+        category=category,
+        model_version=f"{summary_model}|{category_model}",
     )

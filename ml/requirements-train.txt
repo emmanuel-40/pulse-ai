@@ -1,0 +1,7 @@
+﻿# Training deps (CPU-friendly). Torch CPU can be large; install when ready.
+-r requirements.txt
+transformers>=4.44.0
+datasets>=2.20.0
+accelerate>=0.33.0
+torch>=2.3.0
+sentencepiece>=0.2.0

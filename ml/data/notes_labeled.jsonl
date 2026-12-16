@@ -1,0 +1,200 @@
+{"id": "meeting-001", "text": "Meeting notes: discussed Q2 roadmap, owners assigned, follow up next Tuesday.", "label": "meeting"}
+{"id": "meeting-002", "text": "Standup sync: backend finished API, frontend blocked on CORS, QA starts tomorrow.", "label": "meeting"}
+{"id": "meeting-003", "text": "Call with design team to review dashboard layout and action items.", "label": "meeting"}
+{"id": "meeting-004", "text": "Weekly meeting agenda: release status, risks, and next steps.", "label": "meeting"}
+{"id": "meeting-005", "text": "Minutes from client meeting: confirmed scope and delivery timeline.", "label": "meeting"}
+{"id": "meeting-006", "text": "Sprint planning meeting decided priorities for the next two weeks.", "label": "meeting"}
+{"id": "meeting-007", "text": "1:1 meeting notes: discussed career goals and project feedback.", "label": "meeting"}
+{"id": "meeting-008", "text": "Team sync call summary: we need to finalize API contract before Friday.", "label": "meeting"}
+{"id": "meeting-009", "text": "Retrospective meeting: what went well, what to improve, action owners.", "label": "meeting"}
+{"id": "meeting-010", "text": "Interview debrief meeting with hiring panel and next decision.", "label": "meeting"}
+{"id": "meeting-011", "text": "Product meeting: reviewed metrics and agreed on experiment rollout.", "label": "meeting"}
+{"id": "meeting-012", "text": "Stakeholder call: demoed prototype and collected feedback.", "label": "meeting"}
+{"id": "meeting-013", "text": "Daily standup: I will fix login bug and review PRs today.", "label": "meeting"}
+{"id": "meeting-014", "text": "Meeting with marketing to align launch messaging and dates.", "label": "meeting"}
+{"id": "meeting-015", "text": "Zoom call notes: customer requested export feature and better reports.", "label": "meeting"}
+{"id": "meeting-016", "text": "Project kickoff meeting with timeline, roles, and responsibilities.", "label": "meeting"}
+{"id": "meeting-017", "text": "Operations sync: discussed incident response and on-call schedule.", "label": "meeting"}
+{"id": "meeting-018", "text": "Sales call recap: prospect asked for pricing and integration details.", "label": "meeting"}
+{"id": "meeting-019", "text": "Engineering meeting: decided to migrate worker retries to exponential backoff.", "label": "meeting"}
+{"id": "meeting-020", "text": "Design review meeting action: update colors and spacing on notes page.", "label": "meeting"}
+{"id": "meeting-021", "text": "Meeting notes: John will prepare demo, Sara will update docs.", "label": "meeting"}
+{"id": "meeting-022", "text": "Sync with DevOps about deployment checklist for Friday release.", "label": "meeting"}
+{"id": "meeting-023", "text": "Client onboarding call covered setup steps and support contacts.", "label": "meeting"}
+{"id": "meeting-024", "text": "Weekly leadership meeting discussed hiring plan and budget.", "label": "meeting"}
+{"id": "meeting-025", "text": "Postmortem meeting scheduled to review outage and prevention steps.", "label": "meeting"}
+{"id": "meeting-026", "text": "Scrum meeting: backlog groomed and stories estimated.", "label": "meeting"}
+{"id": "meeting-027", "text": "Roadmap review meeting with product and engineering teams.", "label": "meeting"}
+{"id": "meeting-028", "text": "Call transcript summary: action items assigned to each owner.", "label": "meeting"}
+{"id": "meeting-029", "text": "Team meeting decided to use Redis cache for notes list.", "label": "meeting"}
+{"id": "meeting-030", "text": "Meeting reminder: prepare slides for tomorrow's demo.", "label": "meeting"}
+{"id": "meeting-031", "text": "Customer success call notes: follow up with training session.", "label": "meeting"}
+{"id": "meeting-032", "text": "Standup: yesterday fixed tests, today working on Kafka worker.", "label": "meeting"}
+{"id": "meeting-033", "text": "Planning meeting for hackathon logistics and judging criteria.", "label": "meeting"}
+{"id": "meeting-034", "text": "Meeting notes from vendor call about API limits and pricing.", "label": "meeting"}
+{"id": "meeting-035", "text": "Quarterly review meeting discussed OKRs and key results.", "label": "meeting"}
+{"id": "meeting-036", "text": "Sync meeting: confirm deadline and who owns documentation.", "label": "meeting"}
+{"id": "meeting-037", "text": "All-hands meeting recap and Q&A action points.", "label": "meeting"}
+{"id": "meeting-038", "text": "Technical design meeting for event-driven pipeline.", "label": "meeting"}
+{"id": "meeting-039", "text": "Meeting: need to finalize schema before migration.", "label": "meeting"}
+{"id": "meeting-040", "text": "Call with mentor to review portfolio project progress.", "label": "meeting"}
+{"id": "support-001", "text": "Customer reported login error 500 when submitting the form.", "label": "support"}
+{"id": "support-002", "text": "Bug: notes page crashes when summary is missing.", "label": "support"}
+{"id": "support-003", "text": "Support ticket: user cannot reset password, email not arriving.", "label": "support"}
+{"id": "support-004", "text": "Issue: API returns 409 unexpectedly for new note creation.", "label": "support"}
+{"id": "support-005", "text": "The app is broken on mobile and buttons overlap.", "label": "support"}
+{"id": "support-006", "text": "Error in worker logs: timeout while calling model service.", "label": "support"}
+{"id": "support-007", "text": "Customer complaint: dashboard loads slowly and sometimes fails.", "label": "support"}
+{"id": "support-008", "text": "Fix needed for crash when note content is empty.", "label": "support"}
+{"id": "support-009", "text": "Investigate why Redis cache is not invalidating after create.", "label": "support"}
+{"id": "support-010", "text": "Support request: billing page shows wrong total.", "label": "support"}
+{"id": "support-011", "text": "Bug report: duplicate notes appear after retry.", "label": "support"}
+{"id": "support-012", "text": "Production issue: Kafka consumer stopped processing messages.", "label": "support"}
+{"id": "support-013", "text": "User says upload fails with network error on Safari.", "label": "support"}
+{"id": "support-014", "text": "Critical bug: analysis status stuck in processing.", "label": "support"}
+{"id": "support-015", "text": "Need to troubleshoot 502 from backend health endpoint.", "label": "support"}
+{"id": "support-016", "text": "Support: customer asked why summary is blank for long notes.", "label": "support"}
+{"id": "support-017", "text": "Error traceback shows NoneType in NoteCard component.", "label": "support"}
+{"id": "support-018", "text": "Issue: CORS blocks frontend requests from localhost.", "label": "support"}
+{"id": "support-019", "text": "Bug: action items not saved when worker retries.", "label": "support"}
+{"id": "support-020", "text": "Customer cannot see recent notes after refresh.", "label": "support"}
+{"id": "support-021", "text": "Investigate memory leak in worker process.", "label": "support"}
+{"id": "support-022", "text": "Support ticket: export button not working on Windows.", "label": "support"}
+{"id": "support-023", "text": "App shows 404 for /health but /healthz works.", "label": "support"}
+{"id": "support-024", "text": "Fix flaky test in event pipeline.", "label": "support"}
+{"id": "support-025", "text": "User reported incorrect category on support emails.", "label": "support"}
+{"id": "support-026", "text": "Database migration failed due to missing column.", "label": "support"}
+{"id": "support-027", "text": "The service returns 500 when Kafka is unavailable.", "label": "support"}
+{"id": "support-028", "text": "Bug: search results include deleted notes.", "label": "support"}
+{"id": "support-029", "text": "Need help debugging why Docker container exits immediately.", "label": "support"}
+{"id": "support-030", "text": "Support issue: model service timeout causes failed notes.", "label": "support"}
+{"id": "support-031", "text": "Customer reports stale cache after editing a note.", "label": "support"}
+{"id": "support-032", "text": "Fix validation error when title is too long.", "label": "support"}
+{"id": "support-033", "text": "Incident: worker crashed after malformed event payload.", "label": "support"}
+{"id": "support-034", "text": "Problem: frontend build fails with type error.", "label": "support"}
+{"id": "support-035", "text": "Bug: note status never changes from pending.", "label": "support"}
+{"id": "support-036", "text": "Support: how to recover failed notes from DLQ.", "label": "support"}
+{"id": "support-037", "text": "Error: cannot connect to Postgres on port 5432.", "label": "support"}
+{"id": "support-038", "text": "Issue: duplicate key violation in processed events.", "label": "support"}
+{"id": "support-039", "text": "UI bug: dark mode text is unreadable in summary box.", "label": "support"}
+{"id": "support-040", "text": "Investigate why HF model download fails offline.", "label": "support"}
+{"id": "planning-001", "text": "Plan next sprint: finish model service and start RAG milestone.", "label": "planning"}
+{"id": "planning-002", "text": "Roadmap for Q3 includes agent workflow and TTS demo.", "label": "planning"}
+{"id": "planning-003", "text": "Goal: ship MVP by Friday with notes and analysis.", "label": "planning"}
+{"id": "planning-004", "text": "Project plan: set up CI, tests, and deployment pipeline.", "label": "planning"}
+{"id": "planning-005", "text": "TODO: define milestones for LLM integration and evaluation.", "label": "planning"}
+{"id": "planning-006", "text": "Need to plan database migration for pgvector support.", "label": "planning"}
+{"id": "planning-007", "text": "Launch plan for portfolio demo and README screenshots.", "label": "planning"}
+{"id": "planning-008", "text": "Set deadline for fine-tuning experiment and metrics report.", "label": "planning"}
+{"id": "planning-009", "text": "Planning checklist for Kubernetes local deployment.", "label": "planning"}
+{"id": "planning-010", "text": "Backlog priorities: reliability, security, then UI polish.", "label": "planning"}
+{"id": "planning-011", "text": "Outline steps to implement LangGraph agent safely.", "label": "planning"}
+{"id": "planning-012", "text": "Milestone plan: train classifier, evaluate, integrate, document.", "label": "planning"}
+{"id": "planning-013", "text": "Roadmap item: add observability and tracing for worker.", "label": "planning"}
+{"id": "planning-014", "text": "Plan to split work into small PR-sized branches.", "label": "planning"}
+{"id": "planning-015", "text": "Set goals for this week: jitter, Kafka test, model training.", "label": "planning"}
+{"id": "planning-016", "text": "Create timeline for RAG, LLM, and agent features.", "label": "planning"}
+{"id": "planning-017", "text": "Strategy: use small models that run on CPU laptop.", "label": "planning"}
+{"id": "planning-018", "text": "Plan demo script for recruiters showing end-to-end flow.", "label": "planning"}
+{"id": "planning-019", "text": "Need a roadmap for evaluation datasets and metrics.", "label": "planning"}
+{"id": "planning-020", "text": "Define acceptance criteria for Track A completion.", "label": "planning"}
+{"id": "planning-021", "text": "Tomorrow's plan: clean git status and commit milestone 6.", "label": "planning"}
+{"id": "planning-022", "text": "Project plan includes security review before deployment.", "label": "planning"}
+{"id": "planning-023", "text": "Schedule tasks for frontend polish and docs updates.", "label": "planning"}
+{"id": "planning-024", "text": "Plan to add retry jitter and monitor failure rates.", "label": "planning"}
+{"id": "planning-025", "text": "Implementation plan for outbox replay and DLQ tooling.", "label": "planning"}
+{"id": "planning-026", "text": "Goal is to learn ML, NLP, LLM, and agents in one project.", "label": "planning"}
+{"id": "planning-027", "text": "Draft roadmap for fine-tuning summarization model on CPU.", "label": "planning"}
+{"id": "planning-028", "text": "Plan A/B test for prompt versions later.", "label": "planning"}
+{"id": "planning-029", "text": "Set milestone for pgvector index and retrieval tests.", "label": "planning"}
+{"id": "planning-030", "text": "Organize backlog into Track A, Track B, Track C.", "label": "planning"}
+{"id": "planning-031", "text": "Need to plan dataset labeling for 200 notes.", "label": "planning"}
+{"id": "planning-032", "text": "Delivery plan: merge feature branch after tests pass.", "label": "planning"}
+{"id": "planning-033", "text": "Q4 planning: improve model quality and add monitoring.", "label": "planning"}
+{"id": "planning-034", "text": "Action plan to reduce latency in analysis pipeline.", "label": "planning"}
+{"id": "planning-035", "text": "Define scope for MVP agent with safe tool allowlist.", "label": "planning"}
+{"id": "planning-036", "text": "Plan to document architecture decisions in docs folder.", "label": "planning"}
+{"id": "planning-037", "text": "Set target metrics for classifier F1 score.", "label": "planning"}
+{"id": "planning-038", "text": "Release plan includes smoke tests and rollback steps.", "label": "planning"}
+{"id": "planning-039", "text": "Plan training run tonight with small batch size.", "label": "planning"}
+{"id": "planning-040", "text": "Weekly plan: finish classifier, then start RAG.", "label": "planning"}
+{"id": "personal-001", "text": "Remember to buy groceries after work.", "label": "personal"}
+{"id": "personal-002", "text": "Book dentist appointment for next week.", "label": "personal"}
+{"id": "personal-003", "text": "Call mom this evening.", "label": "personal"}
+{"id": "personal-004", "text": "Pick up dry cleaning tomorrow morning.", "label": "personal"}
+{"id": "personal-005", "text": "Personal note: drink more water and sleep early.", "label": "personal"}
+{"id": "personal-006", "text": "Schedule gym session for 7am.", "label": "personal"}
+{"id": "personal-007", "text": "Need to pay electricity bill before Friday.", "label": "personal"}
+{"id": "personal-008", "text": "Buy birthday gift for Sarah.", "label": "personal"}
+{"id": "personal-009", "text": "Plan weekend trip with family.", "label": "personal"}
+{"id": "personal-010", "text": "Remind me to renew car insurance.", "label": "personal"}
+{"id": "personal-011", "text": "Personal todo: clean the apartment on Saturday.", "label": "personal"}
+{"id": "personal-012", "text": "Take vitamins and refill prescription.", "label": "personal"}
+{"id": "personal-013", "text": "Call the bank about card replacement.", "label": "personal"}
+{"id": "personal-014", "text": "Buy milk, eggs, and bread.", "label": "personal"}
+{"id": "personal-015", "text": "Remember to water the plants.", "label": "personal"}
+{"id": "personal-016", "text": "Schedule haircut this weekend.", "label": "personal"}
+{"id": "personal-017", "text": "Pay rent on the first of the month.", "label": "personal"}
+{"id": "personal-018", "text": "Pick up package from the post office.", "label": "personal"}
+{"id": "personal-019", "text": "Plan dinner with friends on Sunday.", "label": "personal"}
+{"id": "personal-020", "text": "Personal reminder: backup phone photos.", "label": "personal"}
+{"id": "personal-021", "text": "Buy a new notebook for study.", "label": "personal"}
+{"id": "personal-022", "text": "Need to wash the car.", "label": "personal"}
+{"id": "personal-023", "text": "Set alarm for early flight tomorrow.", "label": "personal"}
+{"id": "personal-024", "text": "Doctor appointment at 3pm Thursday.", "label": "personal"}
+{"id": "personal-025", "text": "Remember to send thank you message.", "label": "personal"}
+{"id": "personal-026", "text": "Buy dog food and treats.", "label": "personal"}
+{"id": "personal-027", "text": "Organize closet this weekend.", "label": "personal"}
+{"id": "personal-028", "text": "Pay internet bill today.", "label": "personal"}
+{"id": "personal-029", "text": "Take a walk after lunch.", "label": "personal"}
+{"id": "personal-030", "text": "Personal goal: read 20 pages tonight.", "label": "personal"}
+{"id": "personal-031", "text": "Call plumber to fix kitchen sink.", "label": "personal"}
+{"id": "personal-032", "text": "Remember to charge laptop before travel.", "label": "personal"}
+{"id": "personal-033", "text": "Buy coffee beans.", "label": "personal"}
+{"id": "personal-034", "text": "Schedule eye exam next month.", "label": "personal"}
+{"id": "personal-035", "text": "Family dinner on Friday night.", "label": "personal"}
+{"id": "personal-036", "text": "Remind me to pick up kids at 5pm.", "label": "personal"}
+{"id": "personal-037", "text": "Personal note: practice guitar for 30 minutes.", "label": "personal"}
+{"id": "personal-038", "text": "Need to return library books.", "label": "personal"}
+{"id": "personal-039", "text": "Grocery list: rice, chicken, tomatoes.", "label": "personal"}
+{"id": "personal-040", "text": "Plan a rest day tomorrow.", "label": "personal"}
+{"id": "general-001", "text": "The weather is nice today.", "label": "general"}
+{"id": "general-002", "text": "I read an interesting article about software design.", "label": "general"}
+{"id": "general-003", "text": "Random thought: consistency beats intensity.", "label": "general"}
+{"id": "general-004", "text": "This note is just a quick test.", "label": "general"}
+{"id": "general-005", "text": "Coffee tastes better in the morning.", "label": "general"}
+{"id": "general-006", "text": "Interesting idea about improving developer experience.", "label": "general"}
+{"id": "general-007", "text": "Watched a tutorial on Docker networking.", "label": "general"}
+{"id": "general-008", "text": "The new UI color palette looks calm.", "label": "general"}
+{"id": "general-009", "text": "Notes from a podcast about productivity.", "label": "general"}
+{"id": "general-010", "text": "Just testing the PulseAI app.", "label": "general"}
+{"id": "general-011", "text": "A short quote: simplicity is the ultimate sophistication.", "label": "general"}
+{"id": "general-012", "text": "Learning about event-driven systems is fun.", "label": "general"}
+{"id": "general-013", "text": "Today I explored Redis caching patterns.", "label": "general"}
+{"id": "general-014", "text": "This is a sample note for the demo.", "label": "general"}
+{"id": "general-015", "text": "Thinking about better naming for API endpoints.", "label": "general"}
+{"id": "general-016", "text": "The project structure feels clean now.", "label": "general"}
+{"id": "general-017", "text": "Saved a link to a Kafka tutorial.", "label": "general"}
+{"id": "general-018", "text": "General observation: small commits are easier to review.", "label": "general"}
+{"id": "general-019", "text": "I like the new dashboard layout.", "label": "general"}
+{"id": "general-020", "text": "Quick note: remember the difference between inference and training.", "label": "general"}
+{"id": "general-021", "text": "The model service response looks good.", "label": "general"}
+{"id": "general-022", "text": "Testing markdown rendering in notes.", "label": "general"}
+{"id": "general-023", "text": "Just writing down some thoughts.", "label": "general"}
+{"id": "general-024", "text": "The documentation needs a small update.", "label": "general"}
+{"id": "general-025", "text": "Hello world from PulseAI.", "label": "general"}
+{"id": "general-026", "text": "This is another example note.", "label": "general"}
+{"id": "general-027", "text": "Thought: use clear variable names.", "label": "general"}
+{"id": "general-028", "text": "Reading about vector databases and embeddings.", "label": "general"}
+{"id": "general-029", "text": "The worker processed the note successfully.", "label": "general"}
+{"id": "general-030", "text": "A generic note without a specific category.", "label": "general"}
+{"id": "general-031", "text": "Sample text for analysis pipeline.", "label": "general"}
+{"id": "general-032", "text": "No action needed, just saving this info.", "label": "general"}
+{"id": "general-033", "text": "Observations from today's coding session.", "label": "general"}
+{"id": "general-034", "text": "The API feels fast after caching.", "label": "general"}
+{"id": "general-035", "text": "Interesting comparison between Redis and in-memory cache.", "label": "general"}
+{"id": "general-036", "text": "Just a placeholder note.", "label": "general"}
+{"id": "general-037", "text": "Some ideas for future improvements.", "label": "general"}
+{"id": "general-038", "text": "Testing create note flow.", "label": "general"}
+{"id": "general-039", "text": "Misc note: keep learning every day.", "label": "general"}
+{"id": "general-040", "text": "General note about software craftsmanship.", "label": "general"}

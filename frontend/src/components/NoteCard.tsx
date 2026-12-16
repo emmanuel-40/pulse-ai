@@ -26,11 +26,11 @@ export function NoteCard({ note }: { note: Note }) {
         </div>
       )}
 
-      {note.action_items.length > 0 && (
+      {(note.action_items?.length ?? 0) > 0 && (
         <div className="mt-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Action items</p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">
-            {note.action_items.map((item) => (
+            {(note.action_items ?? []).map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
@@ -43,7 +43,7 @@ export function NoteCard({ note }: { note: Note }) {
             {note.category}
           </span>
         )}
-        {note.keywords.map((keyword) => (
+        {(note.keywords ?? []).map((keyword) => (
           <span
             key={keyword}
             className="rounded-full bg-slate-800 px-2 py-1 text-xs text-slate-300"

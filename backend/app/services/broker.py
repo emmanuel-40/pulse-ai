@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from kafka import KafkaConsumer, KafkaProducer
-from kafka.structs import TopicPartition
+from kafka.structs import OffsetAndMetadata, TopicPartition
 
 from app.core.config import settings
 
@@ -139,7 +139,7 @@ class KafkaBroker:
 
     def ack(self, message: BrokerMessage) -> None:
         partition = TopicPartition(message.topic, message.partition)
-        self._consumer.commit({partition: message.offset + 1})
+        self._consumer.commit({partition: OffsetAndMetadata(message.offset + 1, "")})
 
     def close(self) -> None:
         self._producer.close()

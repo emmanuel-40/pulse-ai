@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -39,7 +40,10 @@ def enqueue_note_created(db: Session, note: Note) -> uuid.UUID:
 
 
 def _retry_at(attempts: int) -> datetime:
-    delay = min(2 ** max(attempts - 1, 0), 60)
+    # Exponential backoff with jitter to avoid retry storms.
+    base_delay = min(2 ** max(attempts - 1, 0), 60)
+    jitter = random.uniform(0, base_delay * 0.25)
+    delay = min(base_delay + jitter, 90)
     return datetime.now(timezone.utc) + timedelta(seconds=delay)
 
 

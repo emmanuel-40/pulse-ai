@@ -1,0 +1,4 @@
+# Optional: install for Hugging Face summarization engine
+transformers>=4.44.0
+torch>=2.3.0
+sentencepiece>=0.2.0

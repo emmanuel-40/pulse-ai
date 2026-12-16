@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.pyc
 *.pyo
@@ -42,3 +42,8 @@ Thumbs.db
 # Logs
 *.log
 
+ml/artifacts/
+ml/.cache/
+model-service/.venv/
+model-service/__pycache__/
+**/__pycache__/
