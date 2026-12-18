@@ -120,7 +120,7 @@ cd backend
 .\.venv\Scripts\python ..\worker\run.py
 ```
 
-Use `--once` for a single poll cycle. Set `EVENT_BROKER=kafka` when Redpanda/Aiven is available (default is `memory`).
+Use `--once` for a single poll cycle. `EVENT_BROKER=kafka` is the default; keep Redpanda running locally (or point to Aiven in production).
 
 ### 4. Run model service
 
