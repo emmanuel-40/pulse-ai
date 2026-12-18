@@ -52,23 +52,22 @@ def chunk_text(text: str, *, max_chars: int = 500, overlap: int = 80) -> list[Ch
     if not cleaned:
         return []
 
-    max_chars = max(100, min(max_chars, 2000))
-    overlap = max(0, min(overlap, max_chars // 2))
+    max_chars = max(100, max_chars)
+    overlap = max(0, min(overlap, max_chars - 1))
 
     chunks: list[Chunk] = []
     start = 0
     index = 0
     while start < len(cleaned):
         end = min(len(cleaned), start + max_chars)
-        # Prefer breaking on a sentence/word boundary for readability.
+        # Prefer breaking on a boundary near the end.
         if end < len(cleaned):
-            window = cleaned[start:end]
-            split_at = max(window.rfind(". "), window.rfind("! "), window.rfind("? "), window.rfind(" "))
-            if split_at >= max_chars // 2:
-                end = start + split_at + 1
-        piece = cleaned[start:end].strip()
-        if piece:
-            chunks.append(Chunk(index=index, content=piece))
+            boundary = max(cleaned.rfind(". ", start, end), cleaned.rfind(" ", start, end))
+            if boundary > start + 120:
+                end = boundary + 1
+        content = cleaned[start:end].strip()
+        if content:
+            chunks.append(Chunk(index=index, content=content))
             index += 1
         if end >= len(cleaned):
             break
@@ -76,38 +75,21 @@ def chunk_text(text: str, *, max_chars: int = 500, overlap: int = 80) -> list[Ch
     return chunks
 
 
-def _embedder() -> Embedder:
-    return get_embedder(
-        model_name=settings.embedding_model,
-        dimensions=settings.embedding_dimensions,
-        prefer_local=True,
-    )
+def _lexical_score(query: str, content: str) -> float:
+    q_tokens = {t for t in re.findall(r"[a-zA-Z0-9']+", query.lower()) if len(t) > 2}
+    if not q_tokens:
+        return 0.0
+    text = content.lower()
+    hits = sum(1 for t in q_tokens if t in text)
+    return hits / len(q_tokens)
 
 
-def sync_note_chunks(db: Session, note: Note, *, force: bool = False) -> int:
-    """(Re)build stored chunks for a note.
-
-    When RAG is disabled, chunks are removed unless force=True.
-    Embeddings are best-effort: if embedding fails, chunks are still stored (embedding=NULL).
-    """
+def sync_note_chunks(db: Session, note: Note, *, embedder: Embedder | None = None) -> int:
+    """Rebuild stored chunks for a note (idempotent)."""
     db.execute(delete(NoteChunk).where(NoteChunk.note_id == note.id))
-    if not settings.rag_enabled and not force:
-        return 0
-
     chunks = chunk_text(note.content)
-    if not chunks:
-        return 0
-
-    vectors: list[list[float] | None] = [None] * len(chunks)
-    try:
-        embedder = _embedder()
-        embedded = embedder.embed_texts([c.content for c in chunks])
-        if len(embedded) == len(chunks):
-            vectors = embedded
-    except Exception:  # noqa: BLE001 - embeddings are best-effort; keep note creation reliable
-        vectors = [None] * len(chunks)
-
-    for chunk, vector in zip(chunks, vectors, strict=True):
+    vectors = _embed_texts([c.content for c in chunks], embedder=embedder)
+    for chunk, vector in zip(chunks, vectors, strict=False):
         db.add(
             NoteChunk(
                 note_id=note.id,
@@ -122,143 +104,147 @@ def sync_note_chunks(db: Session, note: Note, *, force: bool = False) -> int:
 def reindex_note_chunks(
     db: Session,
     *,
+    owner_id: UUID | None = None,
     limit: int = 200,
-    note_id: UUID | None = None,
     force: bool = False,
-    commit: bool = True,
+    embedder: Embedder | None = None,
 ) -> ReindexResult:
-    """Rebuild chunks/embeddings for existing notes.
-
-    Safe to rerun (idempotent per note: old chunks are replaced).
-    """
-    if not settings.rag_enabled and not force:
-        return ReindexResult(scanned_notes=0, indexed_notes=0, chunks_written=0)
-
-    limit = max(1, min(limit, 1000))
-    stmt = select(Note).order_by(Note.created_at.desc()).limit(limit)
-    if note_id is not None:
-        stmt = stmt.where(Note.id == note_id)
+    """Backfill chunks for existing notes (and optionally recompute embeddings)."""
+    stmt = select(Note).order_by(Note.created_at.desc()).limit(max(1, min(limit, 1000)))
+    if owner_id is not None:
+        stmt = stmt.where(Note.owner_id == owner_id)
     notes = list(db.scalars(stmt).all())
-
-    scanned = 0
-    indexed = 0
     written = 0
+    indexed = 0
+
     for note in notes:
-        scanned += 1
-        count = sync_note_chunks(db, note, force=force or settings.rag_enabled)
-        if count > 0:
-            indexed += 1
-            written += count
-    if commit:
-        db.commit()
-    return ReindexResult(scanned_notes=scanned, indexed_notes=indexed, chunks_written=written)
+        existing = db.scalar(select(NoteChunk.id).where(NoteChunk.note_id == note.id).limit(1))
+        has_embedding = db.scalar(
+            select(NoteChunk.id)
+            .where(NoteChunk.note_id == note.id, NoteChunk.embedding.is_not(None))
+            .limit(1)
+        )
+        needs_embedding_backfill = settings.rag_enabled and has_embedding is None
+        if existing is not None and not force and not needs_embedding_backfill:
+            continue
+        written += sync_note_chunks(db, note, embedder=embedder)
+        indexed += 1
+
+    db.commit()
+    return ReindexResult(scanned_notes=len(notes), indexed_notes=indexed, chunks_written=written)
+
+
+def _embed_texts(texts: list[str], *, embedder: Embedder | None = None) -> list[list[float] | None]:
+    if not settings.rag_enabled or not texts:
+        return [None] * len(texts)
+    active = embedder or get_embedder()
+    return active.embed_texts(texts)
 
 
 def search_note_chunks(
     db: Session,
     query: str,
     *,
+    owner_id: UUID,
     limit: int = 5,
-    note_id: UUID | None = None,
+    embedder: Embedder | None = None,
 ) -> list[ChunkMatch]:
-    """Return top matching chunks. Uses vector cosine distance when possible.
-
-    Falls back to simple lexical matching when embeddings/query vector are unavailable.
-    """
-    q = re.sub(r"\s+", " ", query).strip()
+    q = query.strip()
     if not q:
         return []
-    limit = max(1, min(limit, 20))
 
-    # Try vector search first.
-    try:
-        embedder = _embedder()
-        query_vector = embedder.embed_texts([q])[0]
-        distance = NoteChunk.embedding.cosine_distance(query_vector)
-        stmt = (
-            select(NoteChunk, distance.label("distance"))
-            .where(NoteChunk.embedding.is_not(None))
-            .order_by(distance.asc(), NoteChunk.created_at.desc())
-            .limit(limit)
-        )
-        if note_id is not None:
-            stmt = stmt.where(NoteChunk.note_id == note_id)
-        rows = db.execute(stmt).all()
-        matches: list[ChunkMatch] = []
-        for chunk, dist in rows:
-            # cosine distance: 0 = identical, 2 = opposite. Convert to a simple similarity score.
-            dist_f = float(dist) if dist is not None else 2.0
-            score = max(0.0, 1.0 - dist_f)
-            matches.append(
+    # Semantic path (pgvector) when embeddings exist.
+    if settings.rag_enabled:
+        active = embedder or get_embedder()
+        query_vector = active.embed_query(q)
+        if query_vector:
+            distance = NoteChunk.embedding.cosine_distance(query_vector)
+            rows = db.execute(
+                select(NoteChunk, distance.label("distance"))
+                .join(Note, Note.id == NoteChunk.note_id)
+                .where(
+                    Note.owner_id == owner_id,
+                    NoteChunk.embedding.is_not(None),
+                )
+                .order_by(distance.asc(), NoteChunk.created_at.desc())
+                .limit(max(1, min(limit, 20)))
+            ).all()
+            vector_matches = [
                 ChunkMatch(
                     note_id=chunk.note_id,
                     chunk_index=chunk.chunk_index,
                     content=chunk.content,
-                    score=round(score, 4),
+                    score=round(max(0.0, 1.0 - float(dist)), 4),
                 )
-            )
-        if matches:
-            return matches
-    except Exception as exc:  # noqa: BLE001 - fallback to lexical search keeps endpoint usable
-        _ = exc
+                for chunk, dist in rows
+            ]
+            if vector_matches:
+                return vector_matches
+            # Fall back to lexical search when embeddings/chunks are not present yet.
 
-    # Lexical fallback (works without pgvector runtime/query vector).
-    # Match on meaningful tokens so natural-language questions still find chunks.
-    stopwords = {
-        "a", "an", "and", "are", "did", "do", "does", "for", "from", "i", "in",
-        "is", "it", "me", "my", "of", "on", "the", "to", "was", "what", "when",
-        "where", "which", "who", "why", "with", "you", "your",
-    }
-    tokens = [
-        token
-        for token in re.findall(r"[\w'-]+", q.lower())
-        if len(token) > 2 and token not in stopwords
-    ][:8]
-    if not tokens:
-        tokens = [q.lower()]
-
-    stmt = select(NoteChunk).where(or_(*[NoteChunk.content.ilike(f"%{t}%") for t in tokens]))
-    if note_id is not None:
-        stmt = stmt.where(NoteChunk.note_id == note_id)
-    chunks = db.scalars(stmt.limit(limit * 3)).all()
-
-    scored: list[tuple[int, NoteChunk]] = []
-    for chunk in chunks:
-        haystack = chunk.content.lower()
-        hits = sum(1 for token in tokens if token in haystack)
-        if hits:
-            scored.append((hits, chunk))
-    scored.sort(key=lambda item: str(item[1].created_at), reverse=True)
-    scored.sort(key=lambda item: item[0], reverse=True)
-    return [
-        ChunkMatch(
-            note_id=chunk.note_id,
-            chunk_index=chunk.chunk_index,
-            content=chunk.content,
-            score=round(hits / len(tokens), 4),
+    like = f"%{q.lower()}%"
+    stmt = (
+        select(NoteChunk)
+        .join(Note, Note.id == NoteChunk.note_id)
+        .where(
+            Note.owner_id == owner_id,
+            or_(
+                NoteChunk.content.ilike(like),
+                Note.content.ilike(like),
+            ),
         )
-        for hits, chunk in scored[:limit]
+        .order_by(NoteChunk.created_at.desc())
+        .limit(200)
+    )
+    rows = list(db.scalars(stmt).all())
+    scored = [
+        ChunkMatch(
+            note_id=row.note_id,
+            chunk_index=row.chunk_index,
+            content=row.content,
+            score=round(_lexical_score(q, row.content), 4),
+        )
+        for row in rows
     ]
+    scored.sort(key=lambda item: (item.score, -item.chunk_index), reverse=True)
+    filtered = [item for item in scored if item.score > 0]
+    return (filtered or scored)[: max(1, min(limit, 20))]
 
 
-def _fallback_answer(question: str, matches: list[ChunkMatch]) -> str:
+def _build_grounded_fallback_answer(query: str, matches: list[ChunkMatch]) -> str:
     if not matches:
-        return "I couldn't find relevant notes for that question yet. Try adding a note or asking with different words."
-    top = matches[0].content.strip()
-    snippet = top if len(top) <= 280 else top[:277].rstrip() + "..."
-    return f"Based on your notes, the most relevant point is: {snippet}"
+        return (
+            "I could not find relevant notes yet. Try reindexing notes or asking with different keywords."
+        )
+
+    snippets: list[str] = []
+    for match in matches[:3]:
+        snippet = re.sub(r"\s+", " ", match.content).strip()
+        if len(snippet) > 180:
+            snippet = snippet[:177].rstrip() + "..."
+        snippets.append(f"- {snippet}")
+
+    joined = "\n".join(snippets)
+    return (
+        "Based on your saved notes, here is the most relevant context I found:\n"
+        f"{joined}\n\n"
+        "Answer (grounded summary): the notes above contain the closest information for your question. "
+        "If you want a more precise answer, ask a narrower question."
+    )
 
 
 def answer_question(
     db: Session,
     question: str,
     *,
+    owner_id: UUID,
     limit: int = 5,
-    note_id: UUID | None = None,
 ) -> RagAnswer:
-    matches = search_note_chunks(db, question, limit=limit, note_id=note_id)
-    context_blocks = [m.content for m in matches]
+    matches = search_note_chunks(db, question, owner_id=owner_id, limit=limit)
+    context_blocks = [m.content for m in matches[: max(1, min(limit, 5))]]
     llm = generate_grounded_answer(question=question, context_blocks=context_blocks)
     if llm is not None:
         return RagAnswer(answer=llm.answer, matches=matches, model=llm.model, provider=llm.provider)
-    return RagAnswer(answer=_fallback_answer(question, matches), matches=matches, model=None, provider="retrieval-fallback")
+
+    answer = _build_grounded_fallback_answer(question, matches)
+    return RagAnswer(answer=answer, matches=matches, model=None, provider="retrieval-fallback")

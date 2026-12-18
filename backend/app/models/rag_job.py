@@ -1,8 +1,8 @@
-import enum
+﻿import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Enum, Integer, String, Text, Uuid
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -25,6 +25,12 @@ class RagIndexJob(Base):
         primary_key=True,
         default=uuid.uuid4,
     )
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     status: Mapped[RagJobStatus] = mapped_column(
         Enum(RagJobStatus, name="rag_job_status", native_enum=False),
         nullable=False,
@@ -44,12 +50,10 @@ class RagIndexJob(Base):
         DateTime(timezone=True),
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
-        index=True,
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     scanned_notes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     indexed_notes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     chunks_written: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)

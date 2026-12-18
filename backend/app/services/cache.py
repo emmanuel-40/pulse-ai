@@ -1,7 +1,6 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
-import threading
-import time
+import json
 from typing import Protocol
 from uuid import UUID
 
@@ -29,7 +28,8 @@ class InMemoryCache:
 
     def __init__(self) -> None:
         self._data: dict[str, tuple[str, float]] = {}
-        self._lock = threading.Lock()
+        self._counters: dict[str, int] = {}
+        self._lock = __import__("threading").Lock()
 
     def get(self, key: str) -> str | None:
         with self._lock:
@@ -37,14 +37,14 @@ class InMemoryCache:
             if entry is None:
                 return None
             value, expires_at = entry
-            if expires_at < time.monotonic():
+            if expires_at < __import__("time").monotonic():
                 self._data.pop(key, None)
                 return None
             return value
 
     def set(self, key: str, value: str, ttl: int) -> None:
         with self._lock:
-            self._data[key] = (value, time.monotonic() + ttl)
+            self._data[key] = (value, __import__("time").monotonic() + ttl)
 
     def delete(self, key: str) -> None:
         with self._lock:
@@ -52,96 +52,125 @@ class InMemoryCache:
 
     def incr(self, key: str) -> int:
         with self._lock:
-            entry = self._data.get(key)
-            current = int(entry[0]) if entry else 0
-            updated = current + 1
-            self._data[key] = (str(updated), float("inf"))
-            return updated
+            self._counters[key] = self._counters.get(key, 0) + 1
+            return self._counters[key]
 
 
 class RedisCache:
-    """Redis-backed cache with short timeouts and graceful degradation."""
-
-    def __init__(self, url: str) -> None:
-        self.client = redis.Redis.from_url(
-            url,
-            decode_responses=True,
-            socket_connect_timeout=2,
-            socket_timeout=2,
-            retry_on_timeout=True,
-            health_check_interval=30,
-        )
+    def __init__(self, client: redis.Redis) -> None:
+        self.client = client
 
     def get(self, key: str) -> str | None:
-        try:
-            return self.client.get(key)
-        except redis.RedisError:
-            return None
+        return self.client.get(key)
 
     def set(self, key: str, value: str, ttl: int) -> None:
-        try:
-            self.client.setex(key, ttl, value)
-        except redis.RedisError:
-            return
+        self.client.setex(key, ttl, value)
 
     def delete(self, key: str) -> None:
-        try:
-            self.client.delete(key)
-        except redis.RedisError:
-            return
+        self.client.delete(key)
 
     def incr(self, key: str) -> int:
-        try:
-            return int(self.client.incr(key))
-        except (redis.RedisError, ValueError):
-            return 1
+        return int(self.client.incr(key))
 
 
-_cache: Cache = RedisCache(settings.redis_url)
+_cache: Cache | None = None
 
 
 def get_cache() -> Cache:
+    global _cache
+    if _cache is not None:
+        return _cache
+
+    try:
+        client = redis.Redis.from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_connect_timeout=0.2,
+            socket_timeout=0.2,
+        )
+        client.ping()
+        _cache = RedisCache(client)
+    except Exception:
+        _cache = InMemoryCache()
+
     return _cache
 
 
-def current_list_version(cache: Cache) -> str:
+def _owner_part(owner_id: UUID | None) -> str:
+    return str(owner_id) if owner_id else "anon"
+
+
+def list_cache_key(owner_id: UUID, version: int, limit: int, offset: int) -> str:
+    return f"notes:list:{_owner_part(owner_id)}:v{version}:limit={limit}:offset={offset}"
+
+
+def item_cache_key(owner_id: UUID, note_id: UUID) -> str:
+    return f"notes:item:{_owner_part(owner_id)}:{note_id}"
+
+
+def get_list_version(cache: Cache, owner_id: UUID) -> int:
+    raw = cache.get(f"{LIST_VERSION_KEY}:{owner_id}")
+    if raw is None:
+        return 1
     try:
-        value = cache.get(LIST_VERSION_KEY)
-    except Exception:  # noqa: BLE001 - cache failures must not break the API
-        return "0"
-    return value if value else "0"
+        return int(raw)
+    except ValueError:
+        return 1
 
 
-def list_cache_key(cache: Cache, limit: int, offset: int) -> str:
-    return f"notes:list:{current_list_version(cache)}:{limit}:{offset}"
+def bump_list_version(cache: Cache, owner_id: UUID) -> int:
+    # incr is atomic in Redis; InMemoryCache is process-local (fine for dev/tests).
+    try:
+        return int(cache.incr(f"{LIST_VERSION_KEY}:{owner_id}"))
+    except Exception:
+        current = get_list_version(cache, owner_id)
+        new_value = current + 1
+        cache.set(f"{LIST_VERSION_KEY}:{owner_id}", str(new_value), LIST_TTL_SECONDS)
+        return new_value
 
 
-def item_cache_key(note_id: UUID) -> str:
-    return f"notes:item:{note_id}"
+def dumps(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"))
 
 
-def invalidate_notes(cache: Cache, note_id: UUID | None = None) -> None:
-    cache.incr(LIST_VERSION_KEY)
-    if note_id is not None:
-        cache.delete(item_cache_key(note_id))
+def loads(raw: str) -> object:
+    return json.loads(raw)
 
 
-def safe_get(cache: Cache, key: str) -> str | None:
+def safe_get(cache: Cache | None, key: str) -> str | None:
+    if cache is None:
+        return None
     try:
         return cache.get(key)
-    except Exception:  # noqa: BLE001 - cache failures must not break the API
+    except Exception:
         return None
 
 
-def safe_set(cache: Cache, key: str, value: str, ttl: int) -> None:
+def safe_set(cache: Cache | None, key: str, value: str, ttl: int) -> None:
+    if cache is None:
+        return
     try:
         cache.set(key, value, ttl)
-    except Exception:  # noqa: BLE001 - cache failures must not break the API
+    except Exception:
         return
 
 
-def safe_invalidate(cache: Cache, note_id: UUID | None = None) -> None:
+def safe_delete(cache: Cache | None, key: str) -> None:
+    if cache is None:
+        return
     try:
-        invalidate_notes(cache, note_id)
-    except Exception:  # noqa: BLE001 - cache failures must not break the API
+        cache.delete(key)
+    except Exception:
+        return
+
+
+def safe_invalidate(cache: Cache | None, *, note_id: UUID | None = None, owner_id: UUID | None = None) -> None:
+    if cache is None:
+        return
+    try:
+        if owner_id is not None:
+            bump_list_version(cache, owner_id)
+        if note_id is not None and owner_id is not None:
+            safe_delete(cache, item_cache_key(owner_id, note_id))
+    except Exception:
         return

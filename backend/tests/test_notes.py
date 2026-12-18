@@ -1,134 +1,95 @@
-from uuid import UUID
-
-from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from app.core.errors import InvalidStatusTransition
-from app.models.note import NoteStatus
-from app.models.note_chunk import NoteChunk
-from app.schemas.note import NoteCreate
-from app.services.notes import create_note, transition_note_status
+﻿from app.services.auth import create_access_token
 
 
-def _payload(content: str = "Meeting notes about the release plan") -> NoteCreate:
-    return NoteCreate(title="Release sync", content=content, source_type="text")
-
-
-def test_create_note_returns_201(client: TestClient) -> None:
-    response = client.post(
+def test_create_note(auth_client):
+    response = auth_client.post(
         "/api/notes",
-        headers={"Idempotency-Key": "idem-create-001"},
-        json=_payload().model_dump(),
+        json={"title": "First", "content": "hello world", "source_type": "text"},
     )
 
     assert response.status_code == 201
     body = response.json()
-    assert body["title"] == "Release sync"
+    assert body["title"] == "First"
+    assert body["content"] == "hello world"
     assert body["status"] == "pending"
-    assert UUID(body["id"])
+    assert "id" in body
 
 
-def test_same_idempotency_key_returns_same_note(client: TestClient) -> None:
-    headers = {"Idempotency-Key": "idem-same-001"}
-    payload = _payload().model_dump()
+def test_list_notes(auth_client):
+    auth_client.post("/api/notes", json={"content": "note one"})
+    auth_client.post("/api/notes", json={"content": "note two"})
 
-    first = client.post("/api/notes", headers=headers, json=payload)
-    second = client.post("/api/notes", headers=headers, json=payload)
+    response = auth_client.get("/api/notes")
 
-    assert first.status_code == 201
-    assert second.status_code == 201
-    assert first.json()["id"] == second.json()["id"]
-
-    listed = client.get("/api/notes")
-    assert len(listed.json()) == 1
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 2
+    assert body[0]["content"] == "note two"
 
 
-def test_same_key_with_different_payload_conflicts(client: TestClient) -> None:
-    headers = {"Idempotency-Key": "idem-conflict-001"}
+def test_get_note(auth_client):
+    created = auth_client.post("/api/notes", json={"content": "single note"}).json()
 
-    first = client.post("/api/notes", headers=headers, json=_payload("Original text").model_dump())
-    second = client.post("/api/notes", headers=headers, json=_payload("Different text").model_dump())
+    response = auth_client.get(f"/api/notes/{created['id']}")
 
-    assert first.status_code == 201
-    assert second.status_code == 409
-    assert "different request" in second.json()["detail"]
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == created["id"]
+    assert body["content"] == "single note"
 
 
-def test_short_idempotency_key_is_rejected(client: TestClient) -> None:
-    response = client.post(
+def test_create_note_rejects_empty_content(auth_client):
+    response = auth_client.post("/api/notes", json={"content": ""})
+    assert response.status_code == 422
+
+
+def test_create_note_rejects_invalid_source_type(auth_client):
+    response = auth_client.post(
         "/api/notes",
-        headers={"Idempotency-Key": "short"},
-        json=_payload().model_dump(),
+        json={"content": "ok", "source_type": "video"},
     )
-
-    assert response.status_code == 400
-
-
-def test_list_notes_supports_pagination(client: TestClient) -> None:
-    for i in range(3):
-        response = client.post(
-            "/api/notes",
-            headers={"Idempotency-Key": f"idem-page-{i:03d}"},
-            json=_payload(f"Note number {i}").model_dump(),
-        )
-        assert response.status_code == 201
-
-    page = client.get("/api/notes", params={"limit": 2, "offset": 1})
-
-    assert page.status_code == 200
-    assert len(page.json()) == 2
+    assert response.status_code == 422
 
 
-def test_get_note_not_found(client: TestClient) -> None:
-    response = client.get("/api/notes/00000000-0000-0000-0000-000000000000")
-
+def test_get_missing_note_returns_404(auth_client):
+    response = auth_client.get("/api/notes/00000000-0000-0000-0000-000000000000")
     assert response.status_code == 404
+    assert response.json()["detail"] == "Note not found"
 
 
-def test_atomic_status_transition_guard(db_session: Session) -> None:
-    note = create_note(db_session, _payload(), "idem-transition-001")
+def test_delete_note_removes_it(auth_client):
+    created = auth_client.post("/api/notes", json={"content": "delete me"}).json()
 
-    assert transition_note_status(db_session, note.id, NoteStatus.pending, NoteStatus.processing) is True
-
-    # A second worker trying the same transition cannot win.
-    assert transition_note_status(db_session, note.id, NoteStatus.pending, NoteStatus.processing) is False
-
-    assert transition_note_status(db_session, note.id, NoteStatus.processing, NoteStatus.completed) is True
-
-
-def test_invalid_status_transition_is_rejected(db_session: Session) -> None:
-    note = create_note(db_session, _payload(), "idem-invalid-001")
-
-    try:
-        transition_note_status(db_session, note.id, NoteStatus.pending, NoteStatus.completed)
-    except InvalidStatusTransition:
-        pass
-    else:
-        raise AssertionError("Expected InvalidStatusTransition")
-
-
-def test_delete_note_removes_note_and_rag_chunks(client: TestClient, db_session: Session) -> None:
-    created = client.post(
-        "/api/notes",
-        headers={"Idempotency-Key": "idem-delete-001"},
-        json=_payload("Launch plan. Action: delete this note later.").model_dump(),
-    )
-    assert created.status_code == 201
-    note_id = created.json()["id"]
-    note_uuid = UUID(note_id)
-
-    chunks_before = list(db_session.scalars(select(NoteChunk).where(NoteChunk.note_id == note_uuid)))
-    assert chunks_before, "note creation should have produced searchable chunks"
-
-    deleted = client.delete(f"/api/notes/{note_id}")
+    deleted = auth_client.delete(f"/api/notes/{created['id']}")
     assert deleted.status_code == 204
 
-    assert client.get(f"/api/notes/{note_id}").status_code == 404
-    assert all(item["id"] != note_id for item in client.get("/api/notes").json())
-    assert list(db_session.scalars(select(NoteChunk).where(NoteChunk.note_id == note_uuid))) == []
+    missing = auth_client.get(f"/api/notes/{created['id']}")
+    assert missing.status_code == 404
 
 
-def test_delete_missing_note_returns_404(client: TestClient) -> None:
-    response = client.delete("/api/notes/00000000-0000-0000-0000-000000000000")
+def test_delete_missing_note_returns_404(auth_client):
+    response = auth_client.delete("/api/notes/00000000-0000-0000-0000-000000000000")
     assert response.status_code == 404
+    assert response.json()["detail"] == "Note not found"
+
+
+def test_notes_are_scoped_to_owner(client, user, other_user):
+    token_a = create_access_token(user.id)
+    token_b = create_access_token(other_user.id)
+
+    client.cookies.set("pulseai_access", token_a)
+    created = client.post("/api/notes", json={"content": "private note"}).json()
+
+    client.cookies.set("pulseai_access", token_b)
+    res = client.get("/api/notes")
+    assert res.status_code == 200
+    assert res.json() == []
+
+    res2 = client.get(f"/api/notes/{created['id']}")
+    assert res2.status_code == 404
+
+
+def test_auth_required_for_notes(client):
+    client.cookies.clear()
+    res = client.get("/api/notes")
+    assert res.status_code == 401

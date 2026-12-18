@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, String, Text, Uuid
+from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -11,6 +11,7 @@ from app.db.session import Base
 if TYPE_CHECKING:
     from app.models.note_analysis import NoteAnalysis
     from app.models.note_chunk import NoteChunk
+    from app.models.user import User
 
 
 class NoteStatus(str, enum.Enum):
@@ -34,6 +35,12 @@ class Note(Base):
         primary_key=True,
         default=uuid.uuid4,
     )
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     source_type: Mapped[str] = mapped_column(String(20), nullable=False, default="text")
     content: Mapped[str] = mapped_column(Text, nullable=False)
@@ -56,6 +63,7 @@ class Note(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    owner: Mapped["User"] = relationship(back_populates="notes")
     analysis: Mapped["NoteAnalysis | None"] = relationship(
         back_populates="note",
         uselist=False,

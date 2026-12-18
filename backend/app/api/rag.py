@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.rag_job import RagIndexJob
+from app.models.user import User
 from app.schemas.note import (
     RagAskRequest,
     RagAskResponse,
@@ -15,6 +16,9 @@ from app.schemas.note import (
     RagSearchRequest,
     RagSearchResponse,
 )
+from app.services.auth import get_current_user
+from app.services.cache import Cache, get_cache
+from app.services.limits import DailyLimitExceeded, enforce_daily_limit, raise_limit_http
 from app.services.rag import answer_question, search_note_chunks
 from app.services.rag_jobs import enqueue_reindex, get_reindex_job
 
@@ -33,8 +37,12 @@ def _job_response(job: RagIndexJob) -> RagReindexResponse:
 
 
 @router.post("/search", response_model=RagSearchResponse)
-def search_rag_endpoint(payload: RagSearchRequest, db: Session = Depends(get_db)) -> RagSearchResponse:
-    matches = search_note_chunks(db, payload.query, limit=payload.limit)
+def search_rag_endpoint(
+    payload: RagSearchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RagSearchResponse:
+    matches = search_note_chunks(db, payload.query, owner_id=current_user.id, limit=payload.limit)
     return RagSearchResponse(
         query=payload.query.strip(),
         results=[
@@ -49,19 +57,19 @@ def search_rag_endpoint(payload: RagSearchRequest, db: Session = Depends(get_db)
     )
 
 
-# Convenience GET for quick local/manual testing.
-@router.get("/search", response_model=RagSearchResponse)
-def search_rag_get_endpoint(
-    q: str = Query(min_length=1, max_length=1000),
-    limit: int = Query(default=5, ge=1, le=20),
-    db: Session = Depends(get_db),
-) -> RagSearchResponse:
-    return search_rag_endpoint(RagSearchRequest(query=q, limit=limit), db)
-
-
 @router.post("/ask", response_model=RagAskResponse)
-def ask_rag_endpoint(payload: RagAskRequest, db: Session = Depends(get_db)) -> RagAskResponse:
-    result = answer_question(db, payload.question, limit=payload.limit)
+def ask_rag_endpoint(
+    payload: RagAskRequest,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+    current_user: User = Depends(get_current_user),
+) -> RagAskResponse:
+    try:
+        enforce_daily_limit(cache, user_id=current_user.id, action="ask", limit=settings.daily_ask_limit)
+    except DailyLimitExceeded as exc:
+        raise_limit_http(exc)
+
+    result = answer_question(db, payload.question, owner_id=current_user.id, limit=payload.limit)
     return RagAskResponse(
         question=payload.question.strip(),
         answer=result.answer,
@@ -79,22 +87,28 @@ def ask_rag_endpoint(payload: RagAskRequest, db: Session = Depends(get_db)) -> R
     )
 
 
-@router.post(
-    "/reindex",
-    response_model=RagReindexResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-)
+@router.post("/reindex", response_model=RagReindexResponse, status_code=status.HTTP_202_ACCEPTED)
 def reindex_rag_endpoint(
-    payload: RagReindexRequest = RagReindexRequest(),
+    payload: RagReindexRequest,
     db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+    current_user: User = Depends(get_current_user),
 ) -> RagReindexResponse:
-    job = enqueue_reindex(db, limit=payload.limit, force=payload.force)
+    try:
+        enforce_daily_limit(cache, user_id=current_user.id, action="reindex", limit=settings.daily_reindex_limit)
+    except DailyLimitExceeded as exc:
+        raise_limit_http(exc)
+    job = enqueue_reindex(db, owner_id=current_user.id, limit=payload.limit, force=payload.force)
     return _job_response(job)
 
 
 @router.get("/reindex/{job_id}", response_model=RagReindexResponse)
-def get_reindex_job_endpoint(job_id: UUID, db: Session = Depends(get_db)) -> RagReindexResponse:
-    job = get_reindex_job(db, job_id)
+def get_reindex_job_endpoint(
+    job_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RagReindexResponse:
+    job = get_reindex_job(db, job_id, owner_id=current_user.id)
     if job is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reindex job not found")
     return _job_response(job)

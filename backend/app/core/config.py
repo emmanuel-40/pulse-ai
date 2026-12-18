@@ -11,6 +11,21 @@ class Settings(BaseSettings):
     db_statement_timeout_seconds: int = 30
     redis_url: str = "redis://localhost:6379/0"
 
+    # Auth (JWT in HttpOnly cookie)
+    jwt_secret_key: str = "change-me-in-env"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60 * 24 * 7
+    auth_cookie_name: str = "pulseai_access"
+    cookie_secure: bool = False
+    cookie_samesite: str = "lax"  # lax for local dev, none for cross-site production
+    cookie_domain: str = ""
+
+    # Basic abuse protection (per-user daily quotas)
+    daily_note_limit: int = 100
+    daily_ask_limit: int = 30
+    daily_agent_limit: int = 30
+    daily_reindex_limit: int = 10
+
     # Kafka (local Redpanda when available; Aiven in cloud)
     event_broker: str = "kafka"
     kafka_bootstrap_servers: str = "localhost:19092"

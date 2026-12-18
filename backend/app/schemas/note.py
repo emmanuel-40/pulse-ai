@@ -1,4 +1,4 @@
-﻿from pydantic import BaseModel, ConfigDict, Field
+﻿from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.note import NoteStatus
 from app.models.rag_job import RagJobStatus
@@ -90,3 +90,19 @@ class AgentRunResponse(BaseModel):
     model: str | None = None
     tool_used: str
     sources: list[str]
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserOut(BaseModel):
+    id: str
+    email: EmailStr
+    created_at: str
