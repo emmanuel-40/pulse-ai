@@ -1,10 +1,12 @@
 from uuid import UUID
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import InvalidStatusTransition
 from app.models.note import NoteStatus
+from app.models.note_chunk import NoteChunk
 from app.schemas.note import NoteCreate
 from app.services.notes import create_note, transition_note_status
 
@@ -104,3 +106,29 @@ def test_invalid_status_transition_is_rejected(db_session: Session) -> None:
         pass
     else:
         raise AssertionError("Expected InvalidStatusTransition")
+
+
+def test_delete_note_removes_note_and_rag_chunks(client: TestClient, db_session: Session) -> None:
+    created = client.post(
+        "/api/notes",
+        headers={"Idempotency-Key": "idem-delete-001"},
+        json=_payload("Launch plan. Action: delete this note later.").model_dump(),
+    )
+    assert created.status_code == 201
+    note_id = created.json()["id"]
+    note_uuid = UUID(note_id)
+
+    chunks_before = list(db_session.scalars(select(NoteChunk).where(NoteChunk.note_id == note_uuid)))
+    assert chunks_before, "note creation should have produced searchable chunks"
+
+    deleted = client.delete(f"/api/notes/{note_id}")
+    assert deleted.status_code == 204
+
+    assert client.get(f"/api/notes/{note_id}").status_code == 404
+    assert all(item["id"] != note_id for item in client.get("/api/notes").json())
+    assert list(db_session.scalars(select(NoteChunk).where(NoteChunk.note_id == note_uuid))) == []
+
+
+def test_delete_missing_note_returns_404(client: TestClient) -> None:
+    response = client.delete("/api/notes/00000000-0000-0000-0000-000000000000")
+    assert response.status_code == 404

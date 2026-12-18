@@ -1,6 +1,8 @@
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Clock3, FileText, Loader2, Mic2, Type } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Clock3, FileText, Loader2, Mic2, Trash2, Type } from "lucide-react";
 import { useState } from "react";
 
+import { deleteNote } from "../api/client";
 import type { Note, NoteStatus } from "../types";
 
 const PREVIEW_CHARS = 220;
@@ -20,6 +22,17 @@ const sourceMeta = {
 
 export function NoteCard({ note }: { note: Note }) {
   const [expanded, setExpanded] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const queryClient = useQueryClient();
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteNote(note.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["notes"] });
+      setConfirmingDelete(false);
+    },
+  });
+
   const status = statusMeta[note.status];
   const source = sourceMeta[note.source_type] ?? sourceMeta.text;
   const SourceIcon = source.Icon;
@@ -48,17 +61,55 @@ export function NoteCard({ note }: { note: Note }) {
             </p>
           </div>
         </div>
-        <span className={`badge shrink-0 ${status.className}`}>
-          {note.status === "completed" ? (
-            <CheckCircle2 className="h-3 w-3" />
-          ) : note.status === "failed" ? (
-            <AlertCircle className="h-3 w-3" />
-          ) : (
-            <Loader2 className={`h-3 w-3 ${note.status === "processing" ? "animate-spin" : ""}`} />
-          )}
-          {status.label}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={`badge ${status.className}`}>
+            {note.status === "completed" ? (
+              <CheckCircle2 className="h-3 w-3" />
+            ) : note.status === "failed" ? (
+              <AlertCircle className="h-3 w-3" />
+            ) : (
+              <Loader2 className={`h-3 w-3 ${note.status === "processing" ? "animate-spin" : ""}`} />
+            )}
+            {status.label}
+          </span>
+          <button
+            className="btn-ghost !px-1.5 !py-1 text-slate-500 hover:!text-rose-300"
+            type="button"
+            aria-label="Delete note"
+            title="Delete note"
+            onClick={() => setConfirmingDelete(true)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
+
+      {confirmingDelete && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-400/20 bg-rose-500/[0.06] px-3 py-2">
+          <span className="text-xs text-rose-200">Delete this note?</span>
+          <div className="flex items-center gap-2">
+            <button
+              className="btn-ghost !px-2 !py-1 text-[11px]"
+              type="button"
+              onClick={() => setConfirmingDelete(false)}
+              disabled={deleteMutation.isPending}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn-secondary !px-2 !py-1 text-[11px] !border-rose-400/30 !text-rose-200"
+              type="button"
+              onClick={() => deleteMutation.mutate()}
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Delete"}
+            </button>
+          </div>
+        </div>
+      )}
+      {deleteMutation.isError && (
+        <p className="error-box mt-2">Could not delete this note. Please try again.</p>
+      )}
 
       {note.summary && (
         <div className="mt-3 rounded-lg border border-violet-400/10 bg-violet-500/[0.06] px-3 py-2.5">

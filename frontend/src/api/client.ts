@@ -64,6 +64,15 @@ export async function createNote(input: CreateNoteInput, idempotencyKey: string)
   return parseResponse(response, noteSchema);
 }
 
+export async function deleteNote(id: string): Promise<void> {
+  const response = await fetch(`${API_URL}/api/notes/${id}`, { method: "DELETE" });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const detail = body?.detail;
+    throw new Error(typeof detail === "string" ? detail : `HTTP ${response.status}`);
+  }
+}
+
 export async function askNotes(question: string): Promise<RagAskResponse> {
   const response = await fetch(`${API_URL}/api/rag/ask`, {
     method: "POST",

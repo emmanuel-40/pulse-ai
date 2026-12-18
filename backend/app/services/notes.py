@@ -88,6 +88,23 @@ def get_note(db: Session, note_id: UUID) -> Note:
     return note
 
 
+def delete_note(db: Session, note_id: UUID, cache: Cache | None = None) -> bool:
+    """Delete a note and everything derived from it (analysis, chunks via cascade)."""
+    note = db.scalar(
+        select(Note)
+        .where(Note.id == note_id)
+        .options(selectinload(Note.analysis), selectinload(Note.chunks))
+    )
+    if note is None:
+        raise NoteNotFound()
+
+    db.delete(note)
+    db.commit()
+    if cache is not None:
+        safe_invalidate(cache, note_id)
+    return True
+
+
 def list_notes(db: Session, limit: int = 20, offset: int = 0) -> list[Note]:
     stmt = (
         select(Note)

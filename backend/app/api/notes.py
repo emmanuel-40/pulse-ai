@@ -1,7 +1,7 @@
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.errors import IdempotencyConflict, NoteNotFound
@@ -17,7 +17,7 @@ from app.services.cache import (
     safe_get,
     safe_set,
 )
-from app.services.notes import create_note, get_note, list_notes
+from app.services.notes import create_note, delete_note, get_note, list_notes
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
 
@@ -96,3 +96,16 @@ def get_note_endpoint(
     out = _to_out(note)
     safe_set(cache, key, json.dumps(out.model_dump(mode="json")), ITEM_TTL_SECONDS)
     return out
+
+
+@router.delete("/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_note_endpoint(
+    note_id: UUID,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> Response:
+    try:
+        delete_note(db, note_id, cache)
+    except NoteNotFound as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.message) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
