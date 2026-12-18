@@ -43,6 +43,7 @@ PulseAI uses a hybrid, honest AI approach:
 - **Model versioning + fallback:** responses include `model_version`; model-service/worker fall back to rules when ML models are unavailable.
 - **RAG foundation (Track C):** notes are chunked deterministically, embedded with `all-MiniLM-L6-v2` (384 dimensions), and stored in pgvector with an HNSW cosine index.
 - **Grounded Q&A:** `/api/rag/search`, `/api/rag/ask`, and `/api/rag/reindex` use semantic retrieval with a lexical fallback; Groq is used when configured, otherwise answers come from a safe retrieval fallback. The UI exposes this as an “Ask your notes” panel.
+- **LangGraph agent practice:** `POST /api/agent/run` runs a validated `plan -> tool -> answer -> guardrail` graph. Tools are allowlisted (`search_notes`, `recent_notes`), outputs are schema-validated, and internal IDs are stripped before responses leave the API.
 
 Note: this project uses pretrained models and small fine-tuning experiments. It does not claim training a foundation/LLM model from scratch.
 
@@ -62,9 +63,9 @@ Note: this project uses pretrained models and small fine-tuning experiments. It 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, TanStack Query, Zod
 - **Backend:** Python, FastAPI, SQLAlchemy, Alembic, Pydantic
 - **Data/Infra:** PostgreSQL, Redis, Kafka/Redpanda adapter (Aiven-ready)
-- **AI/ML:** Hugging Face Transformers, PyTorch, scikit-learn, pandas/numpy
+- **AI/ML:** Hugging Face Transformers, PyTorch, scikit-learn, pandas/numpy, LangGraph
 - **Worker/Services:** Python worker, model-service (FastAPI)
-- **Planned:** LangGraph tool-using agent, TTS, CI quality gates, Docker/Kubernetes deployment hardening
+- **Planned:** TTS, CI quality gates, Docker/Kubernetes deployment hardening
 
 ## Project structure
 
@@ -178,7 +179,7 @@ npm run build
 - [x] HF/ML training pipeline groundwork (category + summarization PoC)
 - [x] pgvector embeddings + RAG retrieval
 - [x] Groq LLM grounded Q&A (with retrieval fallback)
-- [ ] LangGraph tool-using agent (safe/allowlisted tools)
+- [x] LangGraph tool-using agent (safe/allowlisted tools)
 - [ ] Evaluation and CI quality gates
 - [ ] Deployment hardening (Vercel/Render/Neon/Aiven/HF Spaces) and local Kubernetes demo
 

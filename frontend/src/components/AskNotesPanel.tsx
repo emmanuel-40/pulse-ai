@@ -1,19 +1,34 @@
 ﻿import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { askNotes, reindexNotes } from "../api/client";
+import { askNotes, reindexNotes, runAgent } from "../api/client";
+
+type Mode = "notes" | "agent";
+
+type AnswerResult = {
+  answer: string;
+  sources: string[];
+};
 
 export function AskNotesPanel() {
+  const [mode, setMode] = useState<Mode>("notes");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [sources, setSources] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const askMutation = useMutation({
-    mutationFn: askNotes,
+  const answerMutation = useMutation({
+    mutationFn: async (input: { mode: Mode; question: string }): Promise<AnswerResult> => {
+      if (input.mode === "agent") {
+        const data = await runAgent(input.question);
+        return { answer: data.answer, sources: data.sources };
+      }
+      const data = await askNotes(input.question);
+      return { answer: data.answer, sources: data.sources.map((source) => source.content) };
+    },
     onSuccess: (data) => {
       setAnswer(data.answer);
-      setSources(data.sources.map((s) => s.content));
+      setSources(data.sources);
       setNotice(null);
     },
   });
@@ -33,13 +48,18 @@ export function AskNotesPanel() {
     e.preventDefault();
     const q = question.trim();
     if (!q) return;
-    askMutation.mutate(q);
+    answerMutation.mutate({ mode, question: q });
   };
 
   const error =
-    (askMutation.error instanceof Error && askMutation.error.message) ||
+    (answerMutation.error instanceof Error && answerMutation.error.message) ||
     (reindexMutation.error instanceof Error && reindexMutation.error.message) ||
     null;
+
+  const placeholder =
+    mode === "agent"
+      ? "e.g. Show my recent notes and their action items"
+      : "e.g. What action items came up in my recent meetings?";
 
   return (
     <section className="panel">
@@ -47,7 +67,7 @@ export function AskNotesPanel() {
         <div>
           <h2 className="text-xl font-semibold text-slate-100">Ask your notes</h2>
           <p className="mt-1 text-sm text-slate-400">
-            Ask a question and get an answer based on your saved notes.
+            Get answers grounded in your saved notes.
           </p>
         </div>
         <button
@@ -60,17 +80,42 @@ export function AskNotesPanel() {
         </button>
       </div>
 
+      <div className="mt-4 inline-flex rounded-lg border border-slate-800 bg-slate-900/60 p-1">
+        <button
+          className={`rounded-md px-3 py-1.5 text-sm transition ${
+            mode === "notes" ? "bg-slate-700 text-slate-100" : "text-slate-400 hover:text-slate-200"
+          }`}
+          type="button"
+          onClick={() => setMode("notes")}
+        >
+          Search notes
+        </button>
+        <button
+          className={`rounded-md px-3 py-1.5 text-sm transition ${
+            mode === "agent" ? "bg-slate-700 text-slate-100" : "text-slate-400 hover:text-slate-200"
+          }`}
+          type="button"
+          onClick={() => setMode("agent")}
+        >
+          Assistant
+        </button>
+      </div>
+
       <form className="mt-4 flex flex-col gap-3" onSubmit={onAsk}>
         <textarea
           className="input min-h-24 resize-y"
-          placeholder="e.g. What action items came up in my recent meetings?"
+          placeholder={placeholder}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={1000}
         />
         <div className="flex items-center gap-3">
-          <button className="btn-primary" type="submit" disabled={askMutation.isPending || !question.trim()}>
-            {askMutation.isPending ? "Thinking..." : "Ask"}
+          <button
+            className="btn-primary"
+            type="submit"
+            disabled={answerMutation.isPending || !question.trim()}
+          >
+            {answerMutation.isPending ? "Thinking..." : "Ask"}
           </button>
           {notice && <p className="text-sm text-emerald-300">{notice}</p>}
         </div>

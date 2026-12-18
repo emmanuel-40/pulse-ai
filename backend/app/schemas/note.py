@@ -65,3 +65,17 @@ class RagReindexResponse(BaseModel):
     indexed_notes: int
     chunks_written: int
     rag_enabled: bool
+
+
+class AgentRunRequest(BaseModel):
+    request: str = Field(min_length=1, max_length=1000)
+    max_sources: int = Field(default=3, ge=1, le=5)
+
+
+class AgentRunResponse(BaseModel):
+    request: str
+    answer: str
+    provider: str
+    model: str | None = None
+    tool_used: str
+    sources: list[str]

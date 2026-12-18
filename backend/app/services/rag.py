@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -201,14 +201,41 @@ def search_note_chunks(
         _ = exc
 
     # Lexical fallback (works without pgvector runtime/query vector).
-    pattern = f"%{q.lower()}%"
-    stmt = select(NoteChunk).where(NoteChunk.content.ilike(pattern)).limit(limit)
+    # Match on meaningful tokens so natural-language questions still find chunks.
+    stopwords = {
+        "a", "an", "and", "are", "did", "do", "does", "for", "from", "i", "in",
+        "is", "it", "me", "my", "of", "on", "the", "to", "was", "what", "when",
+        "where", "which", "who", "why", "with", "you", "your",
+    }
+    tokens = [
+        token
+        for token in re.findall(r"[\w'-]+", q.lower())
+        if len(token) > 2 and token not in stopwords
+    ][:8]
+    if not tokens:
+        tokens = [q.lower()]
+
+    stmt = select(NoteChunk).where(or_(*[NoteChunk.content.ilike(f"%{t}%") for t in tokens]))
     if note_id is not None:
         stmt = stmt.where(NoteChunk.note_id == note_id)
-    chunks = db.scalars(stmt).all()
+    chunks = db.scalars(stmt.limit(limit * 3)).all()
+
+    scored: list[tuple[int, NoteChunk]] = []
+    for chunk in chunks:
+        haystack = chunk.content.lower()
+        hits = sum(1 for token in tokens if token in haystack)
+        if hits:
+            scored.append((hits, chunk))
+    scored.sort(key=lambda item: str(item[1].created_at), reverse=True)
+    scored.sort(key=lambda item: item[0], reverse=True)
     return [
-        ChunkMatch(note_id=c.note_id, chunk_index=c.chunk_index, content=c.content, score=0.0)
-        for c in chunks
+        ChunkMatch(
+            note_id=chunk.note_id,
+            chunk_index=chunk.chunk_index,
+            content=chunk.content,
+            score=round(hits / len(tokens), 4),
+        )
+        for hits, chunk in scored[:limit]
     ]
 
 

@@ -58,3 +58,13 @@ export const ragReindexResponseSchema = z.object({
   rag_enabled: z.boolean(),
 });
 export type RagReindexResponse = z.infer<typeof ragReindexResponseSchema>;
+
+export const agentRunResponseSchema = z.object({
+  request: z.string(),
+  answer: z.string(),
+  provider: z.string(),
+  model: z.string().nullable().optional(),
+  tool_used: z.string(),
+  sources: z.array(z.string()),
+});
+export type AgentRunResponse = z.infer<typeof agentRunResponseSchema>;
