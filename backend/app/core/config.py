@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+﻿from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     # Kafka (local Redpanda when available; Aiven in cloud)
-    event_broker: str = "memory"
+    event_broker: str = "kafka"
     kafka_bootstrap_servers: str = "localhost:19092"
     kafka_security_protocol: str = "PLAINTEXT"
     kafka_sasl_mechanism: str = ""
@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     groq_model: str = "llama-3.1-8b-instant"
     model_service_url: str = "http://localhost:8001"
 
+    # RAG / embeddings
+    rag_enabled: bool = False
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_dimensions: int = 384
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property
@@ -34,3 +39,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

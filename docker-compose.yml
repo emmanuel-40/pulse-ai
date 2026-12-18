@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: pulseai
       POSTGRES_DB: pulseai
     ports:
-      - "5432:5432"
+      - "5433:5432"  # use 5433 locally to avoid conflict with existing Postgres app
     volumes:
       - pulseai_pgdata:/var/lib/postgresql/data
     healthcheck:

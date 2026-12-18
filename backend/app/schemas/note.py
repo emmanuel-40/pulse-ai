@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field
+﻿from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.note import NoteStatus
 
@@ -23,3 +23,45 @@ class NoteOut(BaseModel):
     action_items: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     category: str | None = None
+
+
+class RagSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class RagChunkOut(BaseModel):
+    note_id: str
+    chunk_index: int
+    content: str
+    score: float
+
+
+class RagSearchResponse(BaseModel):
+    query: str
+    results: list[RagChunkOut]
+
+
+class RagAskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class RagAskResponse(BaseModel):
+    question: str
+    answer: str
+    provider: str
+    model: str | None = None
+    sources: list[RagChunkOut]
+
+
+class RagReindexRequest(BaseModel):
+    limit: int = Field(default=200, ge=1, le=1000)
+    force: bool = False
+
+
+class RagReindexResponse(BaseModel):
+    scanned_notes: int
+    indexed_notes: int
+    chunks_written: int
+    rag_enabled: bool

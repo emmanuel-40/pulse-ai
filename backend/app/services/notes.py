@@ -1,4 +1,4 @@
-import hashlib
+﻿import hashlib
 import json
 from datetime import datetime, timezone
 from uuid import UUID
@@ -13,6 +13,7 @@ from app.models.note import ALLOWED_TRANSITIONS, Note, NoteStatus
 from app.schemas.note import NoteCreate
 from app.services.cache import Cache, safe_invalidate
 from app.services.outbox import enqueue_note_created
+from app.services.rag import sync_note_chunks
 
 
 def _request_fingerprint(payload: NoteCreate) -> str:
@@ -40,6 +41,7 @@ def create_note(
         )
         db.add(note)
         db.flush()
+        sync_note_chunks(db, note)
 
         db.add(
             IdempotencyKey(

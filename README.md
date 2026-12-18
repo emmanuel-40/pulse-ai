@@ -41,6 +41,8 @@ PulseAI uses a hybrid, honest AI approach:
   - Small labeled summary dataset (`ml/data/summaries_labeled.jsonl`).
   - Fine-tuned T5-small summarization proof of concept on CPU.
 - **Model versioning + fallback:** responses include `model_version`; model-service/worker fall back to rules when ML models are unavailable.
+- **RAG foundation (Track C):** notes are chunked deterministically, embedded with `all-MiniLM-L6-v2` (384 dimensions), and stored in pgvector with an HNSW cosine index.
+- **Grounded Q&A:** `/api/rag/search`, `/api/rag/ask`, and `/api/rag/reindex` use semantic retrieval with a lexical fallback; Groq is used when configured, otherwise answers come from a safe retrieval fallback. The UI exposes this as an “Ask your notes” panel.
 
 Note: this project uses pretrained models and small fine-tuning experiments. It does not claim training a foundation/LLM model from scratch.
 
@@ -62,7 +64,7 @@ Note: this project uses pretrained models and small fine-tuning experiments. It 
 - **Data/Infra:** PostgreSQL, Redis, Kafka/Redpanda adapter (Aiven-ready)
 - **AI/ML:** Hugging Face Transformers, PyTorch, scikit-learn, pandas/numpy
 - **Worker/Services:** Python worker, model-service (FastAPI)
-- **Planned:** pgvector RAG, Groq LLM integration, LangGraph agent, TTS, CI, Docker/Kubernetes deployment hardening
+- **Planned:** LangGraph tool-using agent, TTS, CI quality gates, Docker/Kubernetes deployment hardening
 
 ## Project structure
 
@@ -174,8 +176,8 @@ npm run build
 - [x] Async outbox/worker pipeline + dedupe/retries/DLQ
 - [x] Model service integration
 - [x] HF/ML training pipeline groundwork (category + summarization PoC)
-- [ ] pgvector embeddings + RAG retrieval
-- [ ] Groq LLM grounded Q&A
+- [x] pgvector embeddings + RAG retrieval
+- [x] Groq LLM grounded Q&A (with retrieval fallback)
 - [ ] LangGraph tool-using agent (safe/allowlisted tools)
 - [ ] Evaluation and CI quality gates
 - [ ] Deployment hardening (Vercel/Render/Neon/Aiven/HF Spaces) and local Kubernetes demo

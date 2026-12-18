@@ -1,12 +1,16 @@
-import type { z } from "zod";
+﻿import type { z } from "zod";
 
 import {
   healthSchema,
   noteSchema,
   notesSchema,
+  ragAskResponseSchema,
+  ragReindexResponseSchema,
   type CreateNoteInput,
   type Health,
   type Note,
+  type RagAskResponse,
+  type RagReindexResponse,
 } from "../types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -42,4 +46,24 @@ export async function createNote(input: CreateNoteInput, idempotencyKey: string)
   });
 
   return parseResponse(response, noteSchema);
+}
+
+export async function askNotes(question: string): Promise<RagAskResponse> {
+  const response = await fetch(`${API_URL}/api/rag/ask`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, limit: 4 }),
+  });
+
+  return parseResponse(response, ragAskResponseSchema);
+}
+
+export async function reindexNotes(): Promise<RagReindexResponse> {
+  const response = await fetch(`${API_URL}/api/rag/reindex`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ limit: 200 }),
+  });
+
+  return parseResponse(response, ragReindexResponseSchema);
 }

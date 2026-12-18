@@ -1,4 +1,5 @@
-import { ApiStatus } from "./components/ApiStatus";
+﻿import { ApiStatus } from "./components/ApiStatus";
+import { AskNotesPanel } from "./components/AskNotesPanel";
 import { NoteForm } from "./components/NoteForm";
 import { NoteList } from "./components/NoteList";
 
@@ -20,7 +21,10 @@ export default function App() {
         </header>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(280px,0.85fr)_minmax(320px,1.15fr)]">
-          <NoteForm />
+          <div className="flex flex-col gap-5">
+            <NoteForm />
+            <AskNotesPanel />
+          </div>
           <NoteList />
         </div>
 

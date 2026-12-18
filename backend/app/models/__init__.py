@@ -1,6 +1,7 @@
-from app.models.idempotency import IdempotencyKey
+﻿from app.models.idempotency import IdempotencyKey
 from app.models.note import ALLOWED_TRANSITIONS, Note, NoteStatus
 from app.models.note_analysis import NoteAnalysis
+from app.models.note_chunk import NoteChunk
 from app.models.outbox import OutboxEvent, OutboxStatus
 from app.models.processed_event import ProcessedEvent
 
@@ -9,6 +10,7 @@ __all__ = [
     "IdempotencyKey",
     "Note",
     "NoteAnalysis",
+    "NoteChunk",
     "NoteStatus",
     "OutboxEvent",
     "OutboxStatus",

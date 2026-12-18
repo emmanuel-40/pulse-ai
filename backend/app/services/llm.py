@@ -1,0 +1,63 @@
+﻿from __future__ import annotations
+
+from dataclasses import dataclass
+
+import httpx
+
+from app.core.config import settings
+
+
+@dataclass(frozen=True)
+class LLMResult:
+    answer: str
+    model: str
+    provider: str
+
+
+def generate_grounded_answer(*, question: str, context_blocks: list[str]) -> LLMResult | None:
+    """Generate an answer using Groq when configured.
+
+    Returns None when LLM is unavailable/misconfigured so caller can fall back safely.
+    """
+    api_key = (settings.groq_api_key or "").strip()
+    if not api_key:
+        return None
+
+    context = "\n\n".join(f"[Chunk {i+1}]\n{block}" for i, block in enumerate(context_blocks))
+    system = (
+        "You are PulseAI, a helpful assistant. Answer ONLY using the provided note context. "
+        "If the context is insufficient, say you don't have enough information in the notes. "
+        "Be concise and practical. Do not mention internal system IDs or implementation details."
+    )
+    user = f"Question:\n{question}\n\nNote context:\n{context if context else '(no context)'}"
+
+    try:
+        response = httpx.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": settings.groq_model,
+                "temperature": 0.2,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            },
+            timeout=20.0,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except Exception:  # noqa: BLE001 - LLM is optional; RAG should still respond
+        return None
+
+    try:
+        choices = data.get("choices") or []
+        message = choices[0].get("message") or {}
+        answer = str(message.get("content") or "").strip()
+        model = str(data.get("model") or settings.groq_model)
+    except Exception:  # noqa: BLE001 - malformed provider response
+        return None
+
+    if not answer:
+        return None
+    return LLMResult(answer=answer, model=model, provider="groq")

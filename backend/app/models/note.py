@@ -1,4 +1,4 @@
-import enum
+﻿import enum
 import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING
 from sqlalchemy import DateTime, Enum, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.db.session import Base
+
 if TYPE_CHECKING:
     from app.models.note_analysis import NoteAnalysis
-
-from app.db.session import Base
+    from app.models.note_chunk import NoteChunk
 
 
 class NoteStatus(str, enum.Enum):
@@ -58,5 +59,9 @@ class Note(Base):
     analysis: Mapped["NoteAnalysis | None"] = relationship(
         back_populates="note",
         uselist=False,
+        cascade="all, delete-orphan",
+    )
+    chunks: Mapped[list["NoteChunk"]] = relationship(
+        back_populates="note",
         cascade="all, delete-orphan",
     )

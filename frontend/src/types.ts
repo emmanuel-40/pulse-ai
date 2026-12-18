@@ -1,4 +1,4 @@
-import { z } from "zod";
+﻿import { z } from "zod";
 
 export const healthSchema = z.object({
   status: z.string(),
@@ -33,3 +33,28 @@ export const createNoteInputSchema = z.object({
   source_type: z.enum(["text", "audio"]),
 });
 export type CreateNoteInput = z.infer<typeof createNoteInputSchema>;
+
+export const ragChunkSchema = z.object({
+  note_id: z.string().uuid(),
+  chunk_index: z.number().int(),
+  content: z.string(),
+  score: z.number(),
+});
+export type RagChunk = z.infer<typeof ragChunkSchema>;
+
+export const ragAskResponseSchema = z.object({
+  question: z.string(),
+  answer: z.string(),
+  provider: z.string(),
+  model: z.string().nullable().optional(),
+  sources: z.array(ragChunkSchema),
+});
+export type RagAskResponse = z.infer<typeof ragAskResponseSchema>;
+
+export const ragReindexResponseSchema = z.object({
+  scanned_notes: z.number().int(),
+  indexed_notes: z.number().int(),
+  chunks_written: z.number().int(),
+  rag_enabled: z.boolean(),
+});
+export type RagReindexResponse = z.infer<typeof ragReindexResponseSchema>;
