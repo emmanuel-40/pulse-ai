@@ -13,7 +13,7 @@ export type NoteStatus = z.infer<typeof noteStatusSchema>;
 export const noteSchema = z.object({
   id: z.string().uuid(),
   title: z.string().nullable(),
-  source_type: z.enum(["text", "audio"]),
+  source_type: z.enum(["text", "audio", "file"]),
   content: z.string(),
   status: noteStatusSchema,
   created_at: z.string(),
@@ -30,9 +30,18 @@ export const notesSchema = z.array(noteSchema);
 export const createNoteInputSchema = z.object({
   title: z.string().trim().max(200).nullable(),
   content: z.string().trim().min(1).max(20000),
-  source_type: z.enum(["text", "audio"]),
+  source_type: z.enum(["text", "audio", "file"]),
 });
 export type CreateNoteInput = z.infer<typeof createNoteInputSchema>;
+
+export const attachmentExtractSchema = z.object({
+  filename: z.string(),
+  text: z.string(),
+  char_count: z.number().int(),
+  truncated: z.boolean(),
+  kind: z.enum(["text", "pdf", "docx"]),
+});
+export type AttachmentExtract = z.infer<typeof attachmentExtractSchema>;
 
 export const ragChunkSchema = z.object({
   note_id: z.string().uuid(),

@@ -2,12 +2,14 @@
 
 import {
   agentRunResponseSchema,
+  attachmentExtractSchema,
   healthSchema,
   noteSchema,
   notesSchema,
   ragAskResponseSchema,
   ragReindexResponseSchema,
   type AgentRunResponse,
+  type AttachmentExtract,
   type CreateNoteInput,
   type Health,
   type Note,
@@ -32,9 +34,21 @@ export async function fetchHealth(): Promise<Health> {
   return parseResponse(response, healthSchema);
 }
 
-export async function fetchNotes(): Promise<Note[]> {
-  const response = await fetch(`${API_URL}/api/notes?limit=20`);
+export async function fetchNotes(limit = 20, offset = 0): Promise<Note[]> {
+  const response = await fetch(`${API_URL}/api/notes?limit=${limit}&offset=${offset}`);
   return parseResponse(response, notesSchema);
+}
+
+export async function extractAttachment(file: File): Promise<AttachmentExtract> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${API_URL}/api/attachments/extract`, {
+    method: "POST",
+    body: formData,
+  });
+
+  return parseResponse(response, attachmentExtractSchema);
 }
 
 export async function createNote(input: CreateNoteInput, idempotencyKey: string): Promise<Note> {

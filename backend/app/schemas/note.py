@@ -4,10 +4,18 @@ from app.models.note import NoteStatus
 from app.models.rag_job import RagJobStatus
 
 
+class AttachmentExtractResponse(BaseModel):
+    filename: str
+    text: str
+    char_count: int
+    truncated: bool
+    kind: str
+
+
 class NoteCreate(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     content: str = Field(min_length=1, max_length=20000)
-    source_type: str = Field(default="text", pattern="^(text|audio)$")
+    source_type: str = Field(default="text", pattern="^(text|audio|file)$")
 
 
 class NoteOut(BaseModel):

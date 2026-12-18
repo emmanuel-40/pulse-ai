@@ -2,6 +2,7 @@
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.agent import router as agent_router
+from app.api.attachments import router as attachments_router
 from app.api.health import router as health_router
 from app.api.notes import router as notes_router
 from app.api.rag import router as rag_router
@@ -20,6 +21,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health_router)
+    app.include_router(attachments_router)
     app.include_router(notes_router)
     app.include_router(rag_router)
     app.include_router(agent_router)

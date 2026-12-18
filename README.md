@@ -19,13 +19,14 @@ The UI shows product information only (note, status, summary, action items, keyw
 
 - FastAPI backend with health/readiness endpoints (`/healthz`, `/readyz`)
 - Notes API with pagination (`POST /api/notes`, `GET /api/notes`, `GET /api/notes/{id}`)
+- File attachments: `POST /api/attachments/extract` reads TXT/MD/CSV/JSON/log/PDF/DOCX (max 5 MB) into editable text before saving a note
 - PostgreSQL + SQLAlchemy + Alembic migrations
 - Idempotent create requests using `Idempotency-Key` + request fingerprint (safe retries, `409` on key reuse with different payload)
 - Redis read-through cache for note list/detail with versioned invalidation and graceful fallback
 - Transactional outbox pattern for reliable event publishing
 - Background worker with dedupe (`processed_events`), atomic claim (`pending -> processing`), retries with exponential backoff + jitter, and dead-letter handling
 - Separate model-service (`POST /analyze`) for AI analysis
-- React + TypeScript + Tailwind + TanStack Query + Zod frontend
+- React + TypeScript + Tailwind + TanStack Query + Zod frontend with a capture panel, upload/dropzone, paged “All notes” library, truncated notes with expand, and two ask modes
 
 ## AI/ML (current)
 
@@ -42,7 +43,7 @@ PulseAI uses a hybrid, honest AI approach:
   - Fine-tuned T5-small summarization proof of concept on CPU.
 - **Model versioning + fallback:** responses include `model_version`; model-service/worker fall back to rules when ML models are unavailable.
 - **RAG foundation (Track C):** notes are chunked deterministically, embedded with `all-MiniLM-L6-v2` (384 dimensions), and stored in pgvector with an HNSW cosine index.
-- **Grounded Q&A:** `/api/rag/search` and `/api/rag/ask` use semantic retrieval with a lexical fallback; Groq is used when configured, otherwise answers come from a safe retrieval fallback. The UI exposes this as an “Ask your notes” panel.
+- **Grounded Q&A:** `/api/rag/search` and `/api/rag/ask` use semantic retrieval with a lexical fallback; Groq is used when configured, otherwise answers come from a safe retrieval fallback. In the UI, **Find in notes** searches note text directly; **Assistant** understands the request and chooses between searching notes and listing recent notes.
 - **Async reindex:** `POST /api/rag/reindex` queues a DB-backed job (atomic claim, retries with backoff/jitter) and the worker rebuilds chunks off the request path; `GET /api/rag/reindex/{job_id}` reports status without exposing job details in the UI.
 - **LangGraph agent practice:** `POST /api/agent/run` runs a validated `plan -> tool -> answer -> guardrail` graph. Tools are allowlisted (`search_notes`, `recent_notes`), outputs are schema-validated, and internal IDs are stripped before responses leave the API.
 
@@ -184,6 +185,8 @@ npm run build
 - [x] Groq LLM grounded Q&A (with retrieval fallback)
 - [x] LangGraph tool-using agent (safe/allowlisted tools)
 - [x] Bounded retries/timeouts + async RAG reindex jobs
+- [x] File attachments + modern UI (paged library, expandable notes, clearer ask modes)
+- [ ] Voice notes with transcription
 - [ ] Evaluation and CI quality gates
 - [ ] Deployment hardening (Vercel/Render/Neon/Aiven/HF Spaces) and local Kubernetes demo
 

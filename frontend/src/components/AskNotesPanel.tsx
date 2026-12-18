@@ -1,4 +1,5 @@
 ﻿import { useMutation, useQuery } from "@tanstack/react-query";
+import { Bot, Loader2, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { askNotes, getReindexJob, reindexNotes, runAgent } from "../api/client";
@@ -8,6 +9,21 @@ type Mode = "notes" | "agent";
 type AnswerResult = {
   answer: string;
   sources: string[];
+};
+
+const modeInfo: Record<Mode, { label: string; hint: string; placeholder: string; Icon: typeof Search }> = {
+  notes: {
+    label: "Find in notes",
+    hint: "Looks through what you wrote and pulls the closest passages.",
+    placeholder: "e.g. What action items came up in my meetings?",
+    Icon: Search,
+  },
+  agent: {
+    label: "Assistant",
+    hint: "Understands the request — even ‘show my recent notes’ — then looks in the right place.",
+    placeholder: "e.g. Show my recent notes and their action items",
+    Icon: Bot,
+  },
 };
 
 export function AskNotesPanel() {
@@ -38,7 +54,7 @@ export function AskNotesPanel() {
     mutationFn: reindexNotes,
     onSuccess: (data) => {
       setJobId(data.job_id);
-      setNotice("Refreshing notes...");
+      setNotice("Refreshing your notes...");
     },
   });
 
@@ -55,17 +71,17 @@ export function AskNotesPanel() {
   useEffect(() => {
     const status = jobQuery.data?.status;
     if (status === "completed") {
-      setNotice("Note search was refreshed.");
+      setNotice("Search is up to date.");
     } else if (status === "failed") {
       setNotice("Refresh failed. Please try again.");
     }
   }, [jobQuery.data]);
 
-  const onAsk = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (!q) return;
-    answerMutation.mutate({ mode, question: q });
+  const onAsk = (event: React.FormEvent) => {
+    event.preventDefault();
+    const value = question.trim();
+    if (!value) return;
+    answerMutation.mutate({ mode, question: value });
   };
 
   const error =
@@ -74,93 +90,102 @@ export function AskNotesPanel() {
     (jobQuery.error instanceof Error && jobQuery.error.message) ||
     null;
 
-  const placeholder =
-    mode === "agent"
-      ? "e.g. Show my recent notes and their action items"
-      : "e.g. What action items came up in my recent meetings?";
+  const info = modeInfo[mode];
 
   return (
     <section className="panel">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-100">Ask your notes</h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Get answers grounded in your saved notes.
-          </p>
+        <div className="flex items-start gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-violet-400/20 bg-violet-500/10">
+            <Sparkles className="h-4 w-4 text-violet-300" />
+          </span>
+          <div>
+            <h2 className="section-title">Ask your notes</h2>
+            <p className="muted mt-1 text-xs">Answers come only from what you have saved.</p>
+          </div>
         </div>
         <button
-          className="btn-secondary"
+          className="btn-ghost shrink-0"
           type="button"
           onClick={() => reindexMutation.mutate()}
           disabled={reindexMutation.isPending}
+          title="Refresh the note index"
         >
-          {reindexMutation.isPending ? "Refreshing..." : "Refresh search"}
+          <RefreshCw className={`h-3.5 w-3.5 ${reindexMutation.isPending ? "animate-spin" : ""}`} />
+          <span className="hidden sm:inline">Refresh</span>
         </button>
       </div>
 
-      <div className="mt-4 inline-flex rounded-lg border border-slate-800 bg-slate-900/60 p-1">
-        <button
-          className={`rounded-md px-3 py-1.5 text-sm transition ${
-            mode === "notes" ? "bg-slate-700 text-slate-100" : "text-slate-400 hover:text-slate-200"
-          }`}
-          type="button"
-          onClick={() => setMode("notes")}
-        >
-          Search notes
-        </button>
-        <button
-          className={`rounded-md px-3 py-1.5 text-sm transition ${
-            mode === "agent" ? "bg-slate-700 text-slate-100" : "text-slate-400 hover:text-slate-200"
-          }`}
-          type="button"
-          onClick={() => setMode("agent")}
-        >
-          Assistant
-        </button>
+      <div className="mt-5 flex gap-1 rounded-xl border border-white/[0.06] bg-black/20 p-1">
+        {(Object.keys(modeInfo) as Mode[]).map((key) => {
+          const item = modeInfo[key];
+          const Icon = item.Icon;
+          return (
+            <button
+              key={key}
+              className={`tab ${mode === key ? "tab-active" : ""}`}
+              type="button"
+              onClick={() => {
+                setMode(key);
+                setAnswer(null);
+                setSources([]);
+              }}
+            >
+              <span className="inline-flex items-center justify-center gap-1.5">
+                <Icon className="h-3.5 w-3.5" /> {item.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
+
+      <p className="mt-2.5 text-[11px] leading-5 text-slate-500">{info.hint}</p>
 
       <form className="mt-4 flex flex-col gap-3" onSubmit={onAsk}>
         <textarea
-          className="input min-h-24 resize-y"
-          placeholder={placeholder}
+          className="field min-h-[92px] resize-y"
+          placeholder={info.placeholder}
           value={question}
-          onChange={(e) => setQuestion(e.target.value)}
+          onChange={(event) => setQuestion(event.target.value)}
           maxLength={1000}
         />
-        <div className="flex items-center gap-3">
-          <button
-            className="btn-primary"
-            type="submit"
-            disabled={answerMutation.isPending || !question.trim()}
-          >
-            {answerMutation.isPending ? "Thinking..." : "Ask"}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn-primary" type="submit" disabled={answerMutation.isPending || !question.trim()}>
+            {answerMutation.isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> Thinking...
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4" /> Ask
+              </>
+            )}
           </button>
-          {notice && <p className="text-sm text-emerald-300">{notice}</p>}
+          {notice && <p className="text-xs text-emerald-300">{notice}</p>}
         </div>
       </form>
 
       {error && <p className="error-box mt-4">{error}</p>}
 
       {answer && (
-        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-          <p className="text-sm font-medium text-slate-200">Answer</p>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-300">{answer}</p>
-        </div>
-      )}
-
-      {sources.length > 0 && (
-        <div className="mt-4">
-          <p className="text-sm font-medium text-slate-200">From your notes</p>
-          <ul className="mt-2 flex flex-col gap-2">
-            {sources.slice(0, 3).map((source, index) => (
-              <li
-                key={`${index}-${source.slice(0, 24)}`}
-                className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-sm text-slate-400"
-              >
-                {source}
-              </li>
-            ))}
-          </ul>
+        <div className="mt-4 rounded-xl border border-violet-400/15 bg-violet-500/[0.06] p-4">
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-violet-300/90">
+            <Sparkles className="h-3 w-3" /> Answer
+          </p>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-200">{answer}</p>
+          {sources.length > 0 && (
+            <div className="mt-4 border-t border-white/[0.07] pt-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">From your notes</p>
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {sources.slice(0, 3).map((source, index) => (
+                  <li key={`${index}-${source.slice(0, 24)}`} className="text-xs leading-5 text-slate-400">
+                    <span className="mr-1.5 text-violet-300/70">•</span>
+                    {source.length > 180 ? `${source.slice(0, 177)}…` : source}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </section>

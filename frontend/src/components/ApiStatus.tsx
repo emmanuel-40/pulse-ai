@@ -9,9 +9,17 @@ export function ApiStatus() {
     refetchInterval: 30000,
   });
 
-  if (isPending || isError) {
-    return <span className="badge bg-rose-950 text-rose-300">System offline</span>;
-  }
+  const online = !isPending && !isError;
 
-  return <span className="badge bg-emerald-950 text-emerald-300">System online</span>;
+  return (
+    <span
+      className={`badge shrink-0 ${
+        online ? "bg-emerald-500/10 text-emerald-200" : "bg-rose-500/10 text-rose-200"
+      }`}
+      title={online ? "Services connected" : "Services unreachable"}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-300" : "bg-rose-300"}`} />
+      <span className="hidden sm:inline">{online ? "Online" : "Offline"}</span>
+    </span>
+  );
 }

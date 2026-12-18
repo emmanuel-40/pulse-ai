@@ -1,61 +1,111 @@
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Clock3, FileText, Loader2, Mic2, Type } from "lucide-react";
+import { useState } from "react";
+
 import type { Note, NoteStatus } from "../types";
 
-const statusStyles: Record<NoteStatus, string> = {
-  pending: "bg-slate-800 text-blue-200",
-  processing: "bg-amber-950 text-amber-200",
-  completed: "bg-emerald-950 text-emerald-300",
-  failed: "bg-rose-950 text-rose-300",
+const PREVIEW_CHARS = 220;
+
+const statusMeta: Record<NoteStatus, { label: string; className: string; dot: string }> = {
+  pending: { label: "Queued", className: "bg-sky-500/10 text-sky-200", dot: "bg-sky-300" },
+  processing: { label: "Working", className: "bg-amber-500/10 text-amber-200", dot: "bg-amber-300" },
+  completed: { label: "Ready", className: "bg-emerald-500/10 text-emerald-200", dot: "bg-emerald-300" },
+  failed: { label: "Needs attention", className: "bg-rose-500/10 text-rose-200", dot: "bg-rose-300" },
 };
 
-export function NoteCard({ note }: { note: Note }) {
-  return (
-    <article className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <strong className="text-slate-100">{note.title || "Untitled note"}</strong>
-        <span className={`badge ${statusStyles[note.status]}`}>{note.status}</span>
-      </div>
+const sourceMeta = {
+  text: { label: "Text", Icon: Type },
+  file: { label: "File", Icon: FileText },
+  audio: { label: "Voice", Icon: Mic2 },
+} as const;
 
-      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">
-        {note.content}
-      </p>
+export function NoteCard({ note }: { note: Note }) {
+  const [expanded, setExpanded] = useState(false);
+  const status = statusMeta[note.status];
+  const source = sourceMeta[note.source_type] ?? sourceMeta.text;
+  const SourceIcon = source.Icon;
+  const isLong = note.content.length > PREVIEW_CHARS;
+  const shownContent =
+    isLong && !expanded ? `${note.content.slice(0, PREVIEW_CHARS).trimEnd()}…` : note.content;
+  const visibleActions = expanded ? note.action_items : note.action_items.slice(0, 2);
+  const hiddenActions = note.action_items.length - visibleActions.length;
+  const created = new Date(note.created_at).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  return (
+    <article className="group rounded-xl border border-white/[0.07] bg-white/[0.025] p-4 transition hover:border-violet-400/20 hover:bg-white/[0.04]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.04]">
+            <SourceIcon className="h-3.5 w-3.5 text-violet-300" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold text-white">{note.title || "Untitled note"}</h3>
+            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+              <Clock3 className="h-3 w-3" /> {created} · {source.label}
+            </p>
+          </div>
+        </div>
+        <span className={`badge shrink-0 ${status.className}`}>
+          {note.status === "completed" ? (
+            <CheckCircle2 className="h-3 w-3" />
+          ) : note.status === "failed" ? (
+            <AlertCircle className="h-3 w-3" />
+          ) : (
+            <Loader2 className={`h-3 w-3 ${note.status === "processing" ? "animate-spin" : ""}`} />
+          )}
+          {status.label}
+        </span>
+      </div>
 
       {note.summary && (
-        <div className="mt-3 rounded-lg border border-sky-900 bg-sky-950/40 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-sky-300">Summary</p>
-          <p className="mt-1 text-sm text-slate-300">{note.summary}</p>
+        <div className="mt-3 rounded-lg border border-violet-400/10 bg-violet-500/[0.06] px-3 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-violet-300/80">Summary</p>
+          <p className="mt-1 text-xs leading-5 text-slate-300">{note.summary}</p>
         </div>
       )}
 
-      {(note.action_items?.length ?? 0) > 0 && (
-        <div className="mt-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Action items</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">
-            {(note.action_items ?? []).map((item) => (
-              <li key={item}>{item}</li>
+      <p className="mt-3 whitespace-pre-wrap break-words text-xs leading-6 text-slate-400">{shownContent}</p>
+
+      {isLong && (
+        <button className="btn-ghost mt-1.5 !px-0" type="button" onClick={() => setExpanded((v) => !v)}>
+          {expanded ? (
+            <>
+              <ChevronUp className="h-3.5 w-3.5" /> Show less
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3.5 w-3.5" /> Read full note
+            </>
+          )}
+        </button>
+      )}
+
+      {visibleActions.length > 0 && (
+        <div className="mt-3 border-t border-white/[0.06] pt-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Action items</p>
+          <ul className="mt-1.5 space-y-1">
+            {visibleActions.map((item) => (
+              <li key={item} className="flex gap-2 text-xs leading-5 text-slate-300">
+                <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-violet-300" />
+                {item}
+              </li>
             ))}
           </ul>
+          {hiddenActions > 0 && <p className="mt-1 text-[11px] text-slate-500">+{hiddenActions} more in full note</p>}
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        {note.category && (
-          <span className="rounded-full bg-sky-950 px-2 py-1 text-xs font-semibold text-sky-300">
-            {note.category}
-          </span>
-        )}
-        {(note.keywords ?? []).map((keyword) => (
-          <span
-            key={keyword}
-            className="rounded-full bg-slate-800 px-2 py-1 text-xs text-slate-300"
-          >
-            {keyword}
-          </span>
-        ))}
-      </div>
-
-      <p className="mt-3 text-xs text-slate-500">
-        {note.source_type} / {new Date(note.created_at).toLocaleString()}
-      </p>
+      {expanded && (
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-white/[0.06] pt-3">
+          {note.category && <span className="chip border-violet-400/20 text-violet-200">{note.category}</span>}
+          {note.keywords.map((keyword) => (
+            <span key={keyword} className="chip">{keyword}</span>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
