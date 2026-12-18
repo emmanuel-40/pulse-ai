@@ -83,10 +83,24 @@ class SentenceTransformerEmbedder:
         return result
 
 
+_EMBEDDER_CACHE: dict[tuple[str, int, bool], Embedder] = {}
+
+
 def get_embedder(*, model_name: str, dimensions: int, prefer_local: bool = True) -> Embedder:
+    """Return a process-wide embedder so model weights load once, not per request."""
+    key = (model_name, dimensions, prefer_local)
+    cached = _EMBEDDER_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    embedder: Embedder
     if prefer_local:
         try:
-            return SentenceTransformerEmbedder(model_name=model_name, dimensions=dimensions)
+            embedder = SentenceTransformerEmbedder(model_name=model_name, dimensions=dimensions)
         except Exception:  # noqa: BLE001 - missing model/package should fall back safely
-            return HashEmbedder(dimensions=dimensions)
-    return HashEmbedder(dimensions=dimensions)
+            embedder = HashEmbedder(dimensions=dimensions)
+    else:
+        embedder = HashEmbedder(dimensions=dimensions)
+
+    _EMBEDDER_CACHE[key] = embedder
+    return embedder

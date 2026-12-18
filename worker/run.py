@@ -23,7 +23,7 @@ def run_once(broker, cache) -> tuple[int, list[str]]:
             settings.kafka_notes_topic,
             settings.kafka_consumer_group,
             max_messages=20,
-            timeout_ms=1000,
+            timeout_ms=250,
         )
 
         results: list[str] = list(rag_results)
@@ -39,7 +39,7 @@ def run_once(broker, cache) -> tuple[int, list[str]]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="PulseAI outbox publisher and event worker")
     parser.add_argument("--once", action="store_true", help="Run one poll cycle and exit")
-    parser.add_argument("--interval", type=float, default=1.0, help="Seconds between poll cycles")
+    parser.add_argument("--interval", type=float, default=0.25, help="Seconds between poll cycles")
     args = parser.parse_args()
 
     broker = build_broker()

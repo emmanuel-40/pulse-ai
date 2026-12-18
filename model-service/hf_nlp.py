@@ -64,7 +64,9 @@ def summarize_with_finetuned(text: str) -> str | None:
     if not cleaned:
         return None
     cleaned = cleaned[: settings.hf_max_input_chars]
-    if len(cleaned.split()) < 8:
+    # Short notes do not benefit from seq2seq generation; the extractive fallback
+    # is both faster and more faithful for them.
+    if len(cleaned.split()) < 25:
         return None
     try:
         inp = tokenizer(

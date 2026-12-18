@@ -2,10 +2,16 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Loader2, RefreshCw } from "lucide-react";
 
 import { fetchNotes } from "../api/client";
+import type { Note } from "../types";
 import { NoteCard } from "./NoteCard";
 
 const DASHBOARD_LIMIT = 4;
 const PAGE_SIZE = 10;
+
+function refreshIntervalFor(notes: Note[] | undefined) {
+  const busy = notes?.some((note) => note.status === "pending" || note.status === "processing");
+  return busy ? 1000 : 15000;
+}
 
 function EmptyState({ full }: { full: boolean }) {
   return (
@@ -22,7 +28,7 @@ function DashboardNotes({ onViewAll }: { onViewAll?: () => void }) {
   const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: ["notes", "dashboard"],
     queryFn: () => fetchNotes(DASHBOARD_LIMIT, 0),
-    refetchInterval: 5000,
+    refetchInterval: (query) => refreshIntervalFor(query.state.data),
   });
 
   return (
@@ -67,7 +73,7 @@ function FullNotes() {
       initialPageParam: 0,
       getNextPageParam: (lastPage, allPages) =>
         lastPage.length === PAGE_SIZE ? allPages.length * PAGE_SIZE : undefined,
-      refetchInterval: 10000,
+      refetchInterval: (query) => refreshIntervalFor(query.state.data?.pages.flat()),
     });
 
   const notes = data?.pages.flat() ?? [];
