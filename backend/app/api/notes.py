@@ -10,15 +10,18 @@ from app.models.note import Note
 from app.models.user import User
 from app.schemas.note import NoteCreate, NoteOut
 from app.services.auth import get_current_user
-from app.services.cache import Cache, get_cache, safe_get, safe_invalidate, safe_set
 from app.services.cache import (
+    Cache,
     ITEM_TTL_SECONDS,
     LIST_TTL_SECONDS,
     dumps,
+    get_cache,
     get_list_version,
     item_cache_key,
     list_cache_key,
     loads,
+    safe_get,
+    safe_set,
 )
 from app.services.limits import DailyLimitExceeded, enforce_daily_limit, raise_limit_http
 from app.services.notes import create_note, delete_note, get_note, list_notes
@@ -41,85 +44,3 @@ def _serialize_note(note: Note) -> dict:
         "keywords": list(analysis.keywords) if analysis and analysis.keywords else [],
         "category": analysis.category if analysis else None,
     }
-
-
-@router.post("", response_model=NoteOut, status_code=status.HTTP_201_CREATED)
-def create_note_endpoint(
-    payload: NoteCreate,
-    db: Session = Depends(get_db),
-    cache: Cache = Depends(get_cache),
-    current_user: User = Depends(get_current_user),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-) -> NoteOut:
-    if not idempotency_key:
-        idempotency_key = str(uuid.uuid4())
-    if len(idempotency_key) > 128:
-        raise HTTPException(status_code=400, detail="Idempotency-Key is too long (max 128 chars)")
-
-    try:
-        enforce_daily_limit(cache, user_id=current_user.id, action="notes", limit=settings.daily_note_limit)
-    except DailyLimitExceeded as exc:
-        raise_limit_http(exc)
-
-    try:
-        note = create_note(db, payload, idempotency_key, owner_id=current_user.id, cache=cache)
-    except IdempotencyConflict as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.message) from exc
-
-    return NoteOut.model_validate(_serialize_note(note))
-
-
-@router.get("", response_model=list[NoteOut])
-def list_notes_endpoint(
-    limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db),
-    cache: Cache = Depends(get_cache),
-    current_user: User = Depends(get_current_user),
-) -> list[NoteOut]:
-    version = get_list_version(cache, current_user.id)
-    key = list_cache_key(current_user.id, version, limit, offset)
-    cached = safe_get(cache, key)
-    if cached:
-        return [NoteOut.model_validate(item) for item in loads(cached)]
-
-    notes = list_notes(db, limit=limit, offset=offset, owner_id=current_user.id)
-    payload = [_serialize_note(note) for note in notes]
-    safe_set(cache, key, dumps(payload), LIST_TTL_SECONDS)
-    return [NoteOut.model_validate(item) for item in payload]
-
-
-@router.get("/{note_id}", response_model=NoteOut)
-def get_note_endpoint(
-    note_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    cache: Cache = Depends(get_cache),
-    current_user: User = Depends(get_current_user),
-) -> NoteOut:
-    key = item_cache_key(current_user.id, note_id)
-    cached = safe_get(cache, key)
-    if cached:
-        return NoteOut.model_validate(loads(cached))
-
-    try:
-        note = get_note(db, note_id, owner_id=current_user.id)
-    except NoteNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.message) from exc
-
-    payload = _serialize_note(note)
-    safe_set(cache, key, dumps(payload), ITEM_TTL_SECONDS)
-    return NoteOut.model_validate(payload)
-
-
-@router.delete("/{note_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
-def delete_note_endpoint(
-    note_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    cache: Cache = Depends(get_cache),
-    current_user: User = Depends(get_current_user),
-) -> Response:
-    try:
-        delete_note(db, note_id, owner_id=current_user.id, cache=cache)
-    except NoteNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.message) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
