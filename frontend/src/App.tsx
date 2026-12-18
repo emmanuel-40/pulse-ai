@@ -1,4 +1,4 @@
-﻿import { ArrowLeft, ArrowRight, LayoutDashboard, NotebookPen, ShieldCheck, Sparkles } from "lucide-react";
+﻿import { ArrowLeft, ArrowRight, LayoutDashboard, Mic, NotebookPen, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ApiStatus } from "./components/ApiStatus";
@@ -42,8 +42,8 @@ function Workspace({ onViewAll }: { onViewAll: () => void }) {
           Notes that become <span className="text-violet-300">useful</span> on their own.
         </h1>
         <p className="muted mt-4 max-w-xl text-base">
-          Drop in a note, a transcript, or a document. PulseAI pulls out the summary, the action items,
-          and answers questions from everything you have saved.
+          Write a note, speak it, or drop in a document. PulseAI turns what you capture into clear summaries,
+          action items, and answers from everything you have saved.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
           <span className="chip flex items-center gap-1.5">
@@ -51,6 +51,9 @@ function Workspace({ onViewAll }: { onViewAll: () => void }) {
           </span>
           <span className="chip">Action item extraction</span>
           <span className="chip">Search across notes</span>
+          <span className="chip flex items-center gap-1.5">
+            <Mic className="h-3.5 w-3.5 text-violet-300" /> Voice notes
+          </span>
         </div>
       </div>
 
