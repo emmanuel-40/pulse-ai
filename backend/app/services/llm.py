@@ -1,10 +1,12 @@
 ﻿from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
 from app.core.config import settings
+from app.services.resilience import is_transient_http_error, retry_call
 
 
 @dataclass(frozen=True)
@@ -31,7 +33,7 @@ def generate_grounded_answer(*, question: str, context_blocks: list[str]) -> LLM
     )
     user = f"Question:\n{question}\n\nNote context:\n{context if context else '(no context)'}"
 
-    try:
+    def request() -> dict[str, Any]:
         response = httpx.post(
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
@@ -43,10 +45,19 @@ def generate_grounded_answer(*, question: str, context_blocks: list[str]) -> LLM
                     {"role": "user", "content": user},
                 ],
             },
-            timeout=20.0,
+            timeout=12.0,
         )
         response.raise_for_status()
-        data = response.json()
+        return response.json()
+
+    try:
+        data = retry_call(
+            request,
+            attempts=2,
+            base_delay=0.25,
+            max_delay=1.0,
+            should_retry=is_transient_http_error,
+        )
     except Exception:  # noqa: BLE001 - LLM is optional; RAG should still respond
         return None
 

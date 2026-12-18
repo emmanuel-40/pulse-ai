@@ -125,6 +125,7 @@ def reindex_note_chunks(
     limit: int = 200,
     note_id: UUID | None = None,
     force: bool = False,
+    commit: bool = True,
 ) -> ReindexResult:
     """Rebuild chunks/embeddings for existing notes.
 
@@ -148,7 +149,8 @@ def reindex_note_chunks(
         if count > 0:
             indexed += 1
             written += count
-    db.commit()
+    if commit:
+        db.commit()
     return ReindexResult(scanned_notes=scanned, indexed_notes=indexed, chunks_written=written)
 
 

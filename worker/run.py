@@ -11,11 +11,13 @@ from app.services.broker import build_broker  # noqa: E402
 from app.services.cache import get_cache  # noqa: E402
 from app.services.outbox import publish_pending  # noqa: E402
 from app.services.processing import process_event  # noqa: E402
+from app.services.rag_jobs import process_pending_reindex  # noqa: E402
 
 
 def run_once(broker, cache) -> tuple[int, list[str]]:
     db = SessionLocal()
     try:
+        _, rag_results = process_pending_reindex(db)
         published = publish_pending(db, broker)
         messages = broker.consume(
             settings.kafka_notes_topic,
@@ -24,7 +26,7 @@ def run_once(broker, cache) -> tuple[int, list[str]]:
             timeout_ms=1000,
         )
 
-        results: list[str] = []
+        results: list[str] = list(rag_results)
         for message in messages:
             result = process_event(db, message, broker, cache)
             broker.ack(message)

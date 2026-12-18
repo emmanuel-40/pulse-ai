@@ -1,7 +1,7 @@
-﻿import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+﻿import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
-import { askNotes, reindexNotes, runAgent } from "../api/client";
+import { askNotes, getReindexJob, reindexNotes, runAgent } from "../api/client";
 
 type Mode = "notes" | "agent";
 
@@ -16,6 +16,7 @@ export function AskNotesPanel() {
   const [answer, setAnswer] = useState<string | null>(null);
   const [sources, setSources] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
 
   const answerMutation = useMutation({
     mutationFn: async (input: { mode: Mode; question: string }): Promise<AnswerResult> => {
@@ -36,13 +37,29 @@ export function AskNotesPanel() {
   const reindexMutation = useMutation({
     mutationFn: reindexNotes,
     onSuccess: (data) => {
-      setNotice(
-        data.indexed_notes > 0
-          ? "Note search was refreshed."
-          : "No notes needed refreshing yet.",
-      );
+      setJobId(data.job_id);
+      setNotice("Refreshing notes...");
     },
   });
+
+  const jobQuery = useQuery({
+    queryKey: ["ragReindexJob", jobId],
+    queryFn: () => getReindexJob(jobId as string),
+    enabled: Boolean(jobId),
+    refetchInterval: (query) => {
+      const current = query.state.data?.status;
+      return current === "pending" || current === "processing" ? 1000 : false;
+    },
+  });
+
+  useEffect(() => {
+    const status = jobQuery.data?.status;
+    if (status === "completed") {
+      setNotice("Note search was refreshed.");
+    } else if (status === "failed") {
+      setNotice("Refresh failed. Please try again.");
+    }
+  }, [jobQuery.data]);
 
   const onAsk = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +71,7 @@ export function AskNotesPanel() {
   const error =
     (answerMutation.error instanceof Error && answerMutation.error.message) ||
     (reindexMutation.error instanceof Error && reindexMutation.error.message) ||
+    (jobQuery.error instanceof Error && jobQuery.error.message) ||
     null;
 
   const placeholder =

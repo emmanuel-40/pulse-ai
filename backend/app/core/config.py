@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/pulseai"
+    db_statement_timeout_seconds: int = 30
     redis_url: str = "redis://localhost:6379/0"
 
     # Kafka (local Redpanda when available; Aiven in cloud)

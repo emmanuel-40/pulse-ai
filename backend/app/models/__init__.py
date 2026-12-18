@@ -4,6 +4,7 @@ from app.models.note_analysis import NoteAnalysis
 from app.models.note_chunk import NoteChunk
 from app.models.outbox import OutboxEvent, OutboxStatus
 from app.models.processed_event import ProcessedEvent
+from app.models.rag_job import RagIndexJob, RagJobStatus
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
@@ -15,4 +16,6 @@ __all__ = [
     "OutboxEvent",
     "OutboxStatus",
     "ProcessedEvent",
+    "RagIndexJob",
+    "RagJobStatus",
 ]

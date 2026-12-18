@@ -42,7 +42,8 @@ PulseAI uses a hybrid, honest AI approach:
   - Fine-tuned T5-small summarization proof of concept on CPU.
 - **Model versioning + fallback:** responses include `model_version`; model-service/worker fall back to rules when ML models are unavailable.
 - **RAG foundation (Track C):** notes are chunked deterministically, embedded with `all-MiniLM-L6-v2` (384 dimensions), and stored in pgvector with an HNSW cosine index.
-- **Grounded Q&A:** `/api/rag/search`, `/api/rag/ask`, and `/api/rag/reindex` use semantic retrieval with a lexical fallback; Groq is used when configured, otherwise answers come from a safe retrieval fallback. The UI exposes this as an “Ask your notes” panel.
+- **Grounded Q&A:** `/api/rag/search` and `/api/rag/ask` use semantic retrieval with a lexical fallback; Groq is used when configured, otherwise answers come from a safe retrieval fallback. The UI exposes this as an “Ask your notes” panel.
+- **Async reindex:** `POST /api/rag/reindex` queues a DB-backed job (atomic claim, retries with backoff/jitter) and the worker rebuilds chunks off the request path; `GET /api/rag/reindex/{job_id}` reports status without exposing job details in the UI.
 - **LangGraph agent practice:** `POST /api/agent/run` runs a validated `plan -> tool -> answer -> guardrail` graph. Tools are allowlisted (`search_notes`, `recent_notes`), outputs are schema-validated, and internal IDs are stripped before responses leave the API.
 
 Note: this project uses pretrained models and small fine-tuning experiments. It does not claim training a foundation/LLM model from scratch.
@@ -53,6 +54,8 @@ Note: this project uses pretrained models and small fine-tuning experiments. It 
 - Transactional outbox (no "saved note but lost event" gap)
 - Dedupe and atomic status transitions to prevent double processing
 - Retry backoff with jitter and dead-letter path for failed events
+- Bounded retries with jitter for Groq and model-service transient failures; auth/validation errors are never retried
+- DB statement timeout to prevent slow queries from hanging requests
 - Input validation (Pydantic/Zod) and bounded model inputs
 - Timeouts/fallbacks around model inference
 - No secrets committed; local `.env` files are gitignored
@@ -180,6 +183,7 @@ npm run build
 - [x] pgvector embeddings + RAG retrieval
 - [x] Groq LLM grounded Q&A (with retrieval fallback)
 - [x] LangGraph tool-using agent (safe/allowlisted tools)
+- [x] Bounded retries/timeouts + async RAG reindex jobs
 - [ ] Evaluation and CI quality gates
 - [ ] Deployment hardening (Vercel/Render/Neon/Aiven/HF Spaces) and local Kubernetes demo
 

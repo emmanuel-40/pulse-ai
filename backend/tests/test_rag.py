@@ -3,6 +3,7 @@ from app.schemas.note import NoteCreate
 from app.services.embeddings import HashEmbedder
 from app.services.notes import create_note
 from app.services.rag import search_note_chunks
+from app.services.rag_jobs import enqueue_reindex, process_pending_reindex
 
 
 def _use_hash_embedder(monkeypatch) -> None:
@@ -86,11 +87,40 @@ def test_rag_reindex_endpoint_indexes_existing_notes(client, db_session, cache, 
 
     monkeypatch.setattr(settings, "rag_enabled", True)
     res = client.post("/api/rag/reindex", json={"limit": 50})
-    assert res.status_code == 200
-    body = res.json()
+    assert res.status_code == 202
+    queued = res.json()
+    assert queued["status"] == "pending"
+    assert queued["job_id"]
+
+    processed, results = process_pending_reindex(db_session)
+    assert processed == 1
+    assert results == ["rag-reindex-completed"]
+
+    status_res = client.get(f"/api/rag/reindex/{queued['job_id']}")
+    assert status_res.status_code == 200
+    body = status_res.json()
+    assert body["status"] == "completed"
     assert body["scanned_notes"] >= 1
     assert body["indexed_notes"] >= 1
     assert body["chunks_written"] >= 1
 
     matches = search_note_chunks(db_session, "invoice reminder", limit=5, note_id=note.id)
     assert len(matches) >= 1
+
+
+def test_reindex_job_retries_after_failure(db_session, monkeypatch) -> None:
+    job = enqueue_reindex(db_session, limit=10)
+
+    def fail(**_kwargs):
+        raise RuntimeError("temporary embedding failure")
+
+    monkeypatch.setattr("app.services.rag_jobs.reindex_note_chunks", fail)
+
+    processed, results = process_pending_reindex(db_session)
+
+    assert processed == 0
+    assert results == ["rag-reindex-failed"]
+    db_session.refresh(job)
+    assert job.status.value == "pending"
+    assert job.attempts == 1
+    assert job.next_attempt_at > job.requested_at

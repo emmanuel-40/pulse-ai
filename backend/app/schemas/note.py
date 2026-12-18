@@ -1,6 +1,7 @@
 ﻿from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.note import NoteStatus
+from app.models.rag_job import RagJobStatus
 
 
 class NoteCreate(BaseModel):
@@ -61,6 +62,8 @@ class RagReindexRequest(BaseModel):
 
 
 class RagReindexResponse(BaseModel):
+    job_id: str
+    status: RagJobStatus
     scanned_notes: int
     indexed_notes: int
     chunks_written: int

@@ -1,8 +1,11 @@
-﻿from fastapi import APIRouter, Depends, Query
+﻿from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import get_db
+from app.models.rag_job import RagIndexJob
 from app.schemas.note import (
     RagAskRequest,
     RagAskResponse,
@@ -12,9 +15,21 @@ from app.schemas.note import (
     RagSearchRequest,
     RagSearchResponse,
 )
-from app.services.rag import answer_question, reindex_note_chunks, search_note_chunks
+from app.services.rag import answer_question, search_note_chunks
+from app.services.rag_jobs import enqueue_reindex, get_reindex_job
 
 router = APIRouter(prefix="/api/rag", tags=["rag"])
+
+
+def _job_response(job: RagIndexJob) -> RagReindexResponse:
+    return RagReindexResponse(
+        job_id=str(job.id),
+        status=job.status,
+        scanned_notes=job.scanned_notes,
+        indexed_notes=job.indexed_notes,
+        chunks_written=job.chunks_written,
+        rag_enabled=settings.rag_enabled,
+    )
 
 
 @router.post("/search", response_model=RagSearchResponse)
@@ -64,15 +79,22 @@ def ask_rag_endpoint(payload: RagAskRequest, db: Session = Depends(get_db)) -> R
     )
 
 
-@router.post("/reindex", response_model=RagReindexResponse)
+@router.post(
+    "/reindex",
+    response_model=RagReindexResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 def reindex_rag_endpoint(
     payload: RagReindexRequest = RagReindexRequest(),
     db: Session = Depends(get_db),
 ) -> RagReindexResponse:
-    result = reindex_note_chunks(db, limit=payload.limit, force=payload.force)
-    return RagReindexResponse(
-        scanned_notes=result.scanned_notes,
-        indexed_notes=result.indexed_notes,
-        chunks_written=result.chunks_written,
-        rag_enabled=settings.rag_enabled,
-    )
+    job = enqueue_reindex(db, limit=payload.limit, force=payload.force)
+    return _job_response(job)
+
+
+@router.get("/reindex/{job_id}", response_model=RagReindexResponse)
+def get_reindex_job_endpoint(job_id: UUID, db: Session = Depends(get_db)) -> RagReindexResponse:
+    job = get_reindex_job(db, job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+    return _job_response(job)

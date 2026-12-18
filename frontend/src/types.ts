@@ -51,7 +51,12 @@ export const ragAskResponseSchema = z.object({
 });
 export type RagAskResponse = z.infer<typeof ragAskResponseSchema>;
 
+export const ragJobStatusSchema = z.enum(["pending", "processing", "completed", "failed"]);
+export type RagJobStatus = z.infer<typeof ragJobStatusSchema>;
+
 export const ragReindexResponseSchema = z.object({
+  job_id: z.string().uuid(),
+  status: ragJobStatusSchema,
   scanned_notes: z.number().int(),
   indexed_notes: z.number().int(),
   chunks_written: z.number().int(),

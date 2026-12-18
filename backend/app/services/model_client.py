@@ -5,15 +5,26 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
+from app.services.resilience import is_transient_http_error, retry_call
 
 
 def analyze_note(payload: dict[str, Any]) -> dict[str, Any] | None:
     """Call the model service. Returns None on any failure so the worker can fall back."""
     url = f"{settings.model_service_url.rstrip('/')}/analyze"
-    try:
+
+    def request() -> dict[str, Any]:
         response = httpx.post(url, json=payload, timeout=10.0)
         response.raise_for_status()
-        data = response.json()
+        return response.json()
+
+    try:
+        data = retry_call(
+            request,
+            attempts=2,
+            base_delay=0.2,
+            max_delay=1.0,
+            should_retry=is_transient_http_error,
+        )
     except Exception:  # noqa: BLE001 - model service is optional; worker must continue
         return None
 

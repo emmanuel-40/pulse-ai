@@ -27,6 +27,7 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 # Docker pgvector Postgres (PulseAI DB)
 DATABASE_URL=postgresql+psycopg://pulseai:pulseai@localhost:5433/pulseai
+DB_STATEMENT_TIMEOUT_SECONDS=30
 
 # Local Redis (Docker)
 REDIS_URL=redis://localhost:6379/0
@@ -123,6 +124,7 @@ Production values are set in the hosting platform’s environment/secret setting
 - `LOG_LEVEL=INFO`
 - `API_HOST=0.0.0.0`
 - `API_PORT=8000` (or platform-provided port handling)
+- `DB_STATEMENT_TIMEOUT_SECONDS=30`
 - `CORS_ORIGINS=https://your-frontend.vercel.app`
 - `EVENT_BROKER=kafka`
 - `KAFKA_SECURITY_PROTOCOL=SASL_SSL`

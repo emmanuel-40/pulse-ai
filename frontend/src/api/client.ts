@@ -70,6 +70,11 @@ export async function reindexNotes(): Promise<RagReindexResponse> {
   return parseResponse(response, ragReindexResponseSchema);
 }
 
+export async function getReindexJob(jobId: string): Promise<RagReindexResponse> {
+  const response = await fetch(`${API_URL}/api/rag/reindex/${jobId}`);
+  return parseResponse(response, ragReindexResponseSchema);
+}
+
 export async function runAgent(request: string): Promise<AgentRunResponse> {
   const response = await fetch(`${API_URL}/api/agent/run`, {
     method: "POST",
