@@ -27,6 +27,24 @@ Kubernetes is a **reconciliation loop**. You declare *desired state* in YAML, an
 
 Key idea: **you almost never create a bare Pod**. You create a Deployment/StatefulSet/Job and it creates Pods for you.
 
+### Dockerfile vs docker-compose vs Kubernetes (easy distinction)
+
+| Thing | What it is | Contains Kubernetes? |
+| --- | --- | --- |
+| `backend/Dockerfile`, `frontend/Dockerfile` | Recipe to build **one app image** (Python deps + code, or Node build + nginx) | No |
+| `docker-compose.yml` | Runs supporting services on your laptop (pgvector Postgres, Redis, Redpanda) | No |
+| `infra/k8s/*.yaml` | Tells a cluster how to run those same images and services | Yes |
+
+Flow:
+
+```text
+code → Dockerfile → docker build → image
+     → kind load (local) or docker push (production registry)
+     → Kubernetes YAML → cluster runs Pods from the image
+```
+
+The YAML is basically the same in the local lab and in production. You change the image tag, real secret values, Ingress/TLS, storage class, and replica counts — not the whole approach.
+
 ---
 
 ## 2. Prerequisites (Windows)
