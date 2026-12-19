@@ -4,6 +4,10 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 $cluster = "pulseai"
 
+# winget installs kind into a versioned folder and may not refresh PATH yet.
+$wingetKind = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter kind.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+if ($wingetKind) { $env:Path = (Split-Path $wingetKind) + ";" + $env:Path }
+
 foreach ($cmd in @("docker", "kubectl", "kind")) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         throw "$cmd is not on your PATH. See infra/k8s/README.md."
