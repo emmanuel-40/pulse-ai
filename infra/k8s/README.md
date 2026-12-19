@@ -253,6 +253,7 @@ Existing JWT cookies become invalid — expected. Never commit `secret.yaml`.
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | `ImagePullBackOff` / `ErrImagePull` | Image not loaded into kind | `kind load docker-image ... --name pulseai` |
+| `kind create cluster` fails pulling `kindest/node` | Docker registry/network hiccup | Retry `docker pull kindest/node:v1.37.0`, then re-run `kind create cluster` |
 | `CrashLoopBackOff` on backend | Bad `DATABASE_URL`, secret not created, DB not ready | `kubectl -n pulseai logs <pod> --previous`, `describe pod` |
 | Job fails | Migration cannot reach Postgres | Check secret + `kubectl -n pulseai logs job/pulseai-migrate` |
 | Pod `Pending` | No storage/PVC, insufficient resources | `kubectl -n pulseai describe pod <pod>` → Events |
