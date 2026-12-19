@@ -231,10 +231,9 @@ A Job runs once to completion; a Deployment runs forever. Same image, different 
 ### Lab H — HPA (autoscaling)
 
 ```powershell
-# Metrics-server is needed for CPU metrics. kind needs insecure TLS to its kubelet:
-kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
-kubectl -n kube-system patch deployment metrics-server --type=json `
-  -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+# Metrics-server is needed for CPU metrics. setup.ps1 already attempts this;
+# to install/repair it on its own, run:
+powershell -File infra\k8s\metrics.ps1
 
 kubectl -n pulseai top pods
 kubectl -n pulseai get hpa
@@ -272,6 +271,8 @@ Existing JWT cookies become invalid — expected. Never commit `secret.yaml`.
 | --- | --- | --- |
 | `ImagePullBackOff` / `ErrImagePull` | Image not loaded into kind | `kind load docker-image ... --name pulseai` |
 | `kind create cluster` fails pulling `kindest/node` | Docker registry/network hiccup | Retry `docker pull kindest/node:v1.37.0`, then re-run `kind create cluster` |
+| `kind load` says `content digest ... not found` | Pulled image has incomplete blobs for kind's importer | `setup.ps1` rebuilds these locally first; or `docker build -t localtag -` from `FROM <image>` then `docker tag` |
+| `kubectl top` / HPA shows no metrics | metrics-server missing | `powershell -File infra\k8s\metrics.ps1` |
 | `CrashLoopBackOff` on backend | Bad `DATABASE_URL`, secret not created, DB not ready | `kubectl -n pulseai logs <pod> --previous`, `describe pod` |
 | Job fails | Migration cannot reach Postgres | Check secret + `kubectl -n pulseai logs job/pulseai-migrate` |
 | Pod `Pending` | No storage/PVC, insufficient resources | `kubectl -n pulseai describe pod <pod>` → Events |

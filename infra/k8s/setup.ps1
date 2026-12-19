@@ -43,8 +43,32 @@ if ($LASTEXITCODE -ne 0) { throw "Backend image build failed." }
 if ($LASTEXITCODE -ne 0) { throw "Frontend image build failed." }
 
 Write-Host "Loading images into kind..."
-& kind load docker-image "pulseai-backend:local" --name $cluster
-& kind load docker-image "pulseai-frontend:local" --name $cluster
+$images = @(
+    "pulseai-backend:local",
+    "pulseai-frontend:local",
+    "pgvector/pgvector:pg16",
+    "redis:7-alpine",
+    "redpandadata/redpanda:v24.2.7",
+    "busybox:1.36"
+)
+foreach ($image in $images) {
+    & docker image inspect $image *> $null
+    if ($LASTEXITCODE -ne 0) {
+        & docker pull $image
+        if ($LASTEXITCODE -ne 0) { throw "Could not pull $image" }
+    }
+    if ($image -like "*:local") {
+        & kind load docker-image $image --name $cluster
+    }
+    else {
+        # Pulled images sometimes have missing content blobs for kind's importer.
+        # Rebuild them locally so all layers are present, then restore the tag.
+        $localTag = "pulseai-" + ($image -replace "[/:]", "-") + ":local"
+        "FROM $image" | docker build -t $localTag -
+        docker tag $localTag $image
+        & kind load docker-image $image --name $cluster
+    }
+}
 
 Write-Host "Applying manifests..."
 & kubectl apply -k "infra\k8s"
@@ -56,6 +80,13 @@ Write-Host "Waiting for rollouts..."
 & kubectl -n $cluster rollout status deployment/worker --timeout=180s
 & kubectl -n $cluster rollout status deployment/model-service --timeout=180s
 & kubectl -n $cluster rollout status deployment/frontend --timeout=180s
+
+try {
+    & "$PSScriptRoot\metrics.ps1"
+}
+catch {
+    Write-Warning "Metrics-server could not be installed: $_. HPA will need it later."
+}
 
 Write-Host @"
 
