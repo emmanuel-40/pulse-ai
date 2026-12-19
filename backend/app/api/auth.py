@@ -1,6 +1,6 @@
 ﻿from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -25,6 +25,7 @@ from app.services.auth import (
     set_auth_cookie,
     verify_password,
 )
+from app.services.cache import Cache, get_cache
 from app.services.email_codes import (
     can_resend,
     expiry_time,
@@ -35,6 +36,7 @@ from app.services.email_codes import (
     send_verification_code,
     verify_code,
 )
+from app.services.rate_limit import enforce_auth_rate_limit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -53,8 +55,14 @@ def _normalize_email(email: str) -> str:
 
 
 @router.post("/register", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> MessageOut:
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> MessageOut:
     email = _normalize_email(str(payload.email))
+    enforce_auth_rate_limit(request, cache, "register", email=email)
     existing = db.scalar(select(User).where(User.email == email))
     if existing is not None:
         if existing.is_email_verified:
@@ -100,8 +108,15 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> Message
 
 
 @router.post("/verify-email", response_model=UserOut)
-def verify_email(payload: VerifyEmailRequest, response: Response, db: Session = Depends(get_db)) -> UserOut:
+def verify_email(
+    payload: VerifyEmailRequest,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> UserOut:
     email = _normalize_email(str(payload.email))
+    enforce_auth_rate_limit(request, cache, "verify-email", email=email)
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
@@ -127,8 +142,14 @@ def verify_email(payload: VerifyEmailRequest, response: Response, db: Session = 
 
 
 @router.post("/resend-verification", response_model=MessageOut)
-def resend_verification(payload: ResendVerificationRequest, db: Session = Depends(get_db)) -> MessageOut:
+def resend_verification(
+    payload: ResendVerificationRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> MessageOut:
     email = _normalize_email(str(payload.email))
+    enforce_auth_rate_limit(request, cache, "resend-verification", email=email)
     user = db.scalar(select(User).where(User.email == email))
     # Always return generic message to avoid account enumeration.
     if user is None or user.is_email_verified:
@@ -149,8 +170,15 @@ def resend_verification(payload: ResendVerificationRequest, db: Session = Depend
 
 
 @router.post("/login", response_model=UserOut)
-def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)) -> UserOut:
+def login(
+    payload: LoginRequest,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> UserOut:
     email = _normalize_email(str(payload.email))
+    enforce_auth_rate_limit(request, cache, "login", email=email)
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
@@ -163,8 +191,14 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
 
 
 @router.post("/forgot-password", response_model=MessageOut)
-def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> MessageOut:
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> MessageOut:
     email = _normalize_email(str(payload.email))
+    enforce_auth_rate_limit(request, cache, "forgot-password", email=email)
     user = db.scalar(select(User).where(User.email == email))
     # Generic response to avoid account enumeration.
     if user is None:
@@ -186,8 +220,14 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 
 
 @router.post("/reset-password", response_model=MessageOut)
-def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)) -> MessageOut:
+def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> MessageOut:
     email = _normalize_email(str(payload.email))
+    enforce_auth_rate_limit(request, cache, "reset-password", email=email)
     user = db.scalar(select(User).where(User.email == email))
     if user is None or is_expired(user.password_reset_expires_at) or not verify_code(payload.code, user.password_reset_code_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")

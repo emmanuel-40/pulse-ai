@@ -47,3 +47,7 @@ ml/.cache/
 model-service/.venv/
 model-service/__pycache__/
 **/__pycache__/
+
+# Local Kubernetes secrets (never commit real values)
+infra/k8s/secret.yaml
+infra/k8s/*.local.yaml

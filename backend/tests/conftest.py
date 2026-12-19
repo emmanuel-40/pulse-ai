@@ -22,6 +22,13 @@ def _test_settings():
     settings.daily_ask_limit = 1000
     settings.daily_agent_limit = 1000
     settings.daily_reindex_limit = 1000
+    settings.auth_register_limit = 1000
+    settings.auth_login_limit = 1000
+    settings.auth_verify_limit = 1000
+    settings.auth_resend_limit = 1000
+    settings.auth_forgot_limit = 1000
+    settings.auth_reset_limit = 1000
+    settings.trust_proxy_headers = False
     settings.brevo_api_key = ""
     settings.brevo_sender_email = ""
     yield

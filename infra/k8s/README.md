@@ -1,0 +1,299 @@
+# PulseAI local Kubernetes lab (kind)
+
+This is a **learning environment**. It runs the same container images you would deploy, but on a single-node Kubernetes cluster inside Docker. It is enough to learn the Kubernetes primitives you will use in production: Pods, Deployments, Services, ConfigMaps, Secrets, Probes, StatefulSets/PVCs, Jobs, resource requests/limits, rollouts/rollbacks, HPA, and debugging.
+
+It is **not** a perfect replica of production cloud (see "What this does not teach" at the end).
+
+---
+
+## 1. Mental model (read this first)
+
+Kubernetes is a **reconciliation loop**. You declare *desired state* in YAML, and controllers keep the *actual state* close to it.
+
+| Object | What it really does | PulseAI example |
+| --- | --- | --- |
+| Pod | Smallest unit: one or more containers, shared network/storage | one `backend` container |
+| Deployment | "Keep N identical Pods running"; handles rolling updates | `backend` with 2 replicas |
+| ReplicaSet | Created by Deployment; owns the Pods | hidden behind Deployment |
+| Service | Stable DNS name + IP that forwards to a set of Pods | `backend:8000` |
+| ConfigMap | Non-secret configuration | Groq model, limits, Redis URL |
+| Secret | Base64-encoded (not encrypted!) config | JWT key, DB password, API keys |
+| Probe | Kubernetes health check: startup/readiness/liveness | `/healthz`, `/readyz` |
+| StatefulSet | Pods with stable identity + storage | Postgres with a PVC |
+| PVC / PV | Request for durable disk | Postgres data volume |
+| Job | Run to completion | Alembic migrations |
+| HPA | Adds/removes Pods from metrics | scale `backend` at 70% CPU |
+| Namespace | Logical boundary/name scope | `pulseai` |
+
+Key idea: **you almost never create a bare Pod**. You create a Deployment/StatefulSet/Job and it creates Pods for you.
+
+---
+
+## 2. Prerequisites (Windows)
+
+1. Docker Desktop running (Linux containers).
+2. `kubectl` and `kind`:
+   ```powershell
+   winget install -e --id Kubernetes.kubectl
+   winget install -e --id Kubernetes.kind
+   ```
+   If `winget` does not have them, download `kubectl.exe` and `kind.exe` from their GitHub releases and put both on your `PATH`. Verify:
+   ```powershell
+   kubectl version --client
+   kind version
+   docker info
+   ```
+
+---
+
+## 3. Bring up the cluster and app
+
+Run all commands from the **repo root** (`...\pulseai`).
+
+```powershell
+# 1) Create a local cluster
+kind create cluster --name pulseai
+kubectl cluster-info --context kind-pulseai
+
+# 2) Create your local secret (gitignored). Edit the placeholders.
+Copy-Item infra\k8s\02-secret.example.yaml infra\k8s\secret.yaml
+notepad infra\k8s\secret.yaml
+
+# 3) Namespace + secret must exist before workloads start
+kubectl apply -f infra\k8s\00-namespace.yaml
+kubectl apply -f infra\k8s\secret.yaml
+
+# 4) Build the two images from the repo root
+docker build -f backend\Dockerfile  -t pulseai-backend:local .
+docker build -f frontend\Dockerfile -t pulseai-frontend:local .
+
+# 5) kind does not pull from your local Docker daemon by default: load them
+kind load docker-image pulseai-backend:local  --name pulseai
+kind load docker-image pulseai-frontend:local --name pulseai
+
+# 6) Apply everything else
+kubectl apply -k infra\k8s
+
+# 7) Watch it converge
+kubectl -n pulseai get pods -w
+```
+
+Wait until all Pods are `Running` (Postgres first, then migrate Job completes, then backend/worker/frontend).
+
+```powershell
+kubectl -n pulseai get jobs
+kubectl -n pulseai logs job/pulseai-migrate
+kubectl -n pulseai get pvc
+```
+
+### Reach the app
+
+```powershell
+# API (browser and curl use this)
+kubectl -n pulseai port-forward svc/backend 8000:8000
+
+# Optional model service
+kubectl -n pulseai port-forward svc/model-service 8001:8001
+```
+
+- Frontend: <http://127.0.0.1:30080> (kind NodePort)
+- API health: <http://127.0.0.1:8000/healthz>
+- API readiness: <http://127.0.0.1:8000/readyz>
+
+The frontend image is built with `VITE_API_URL=http://127.0.0.1:8000`, which matches the port-forward. Cookies use `COOKIE_SECURE=false` / `SameSite=lax` because this lab is plain HTTP on localhost. **Production must use HTTPS + secure cookies.**
+
+---
+
+## 4. Everyday commands you will actually use
+
+```powershell
+kubectl -n pulseai get pods                      # list
+kubectl -n pulseai get pods -o wide              # + node/IP
+kubectl -n pulseai describe pod <pod>            # events, probes, env, why Pending
+kubectl -n pulseai logs <pod>                    # stdout
+kubectl -n pulseai logs <pod> --previous         # logs of a crashed container
+kubectl -n pulseai logs -f deploy/backend        # follow, all pods of deployment
+kubectl -n pulseai exec -it <pod> -- sh          # shell inside a pod
+kubectl -n pulseai port-forward svc/backend 8000:8000
+kubectl -n pulseai top pods                      # needs metrics-server
+kubectl -n pulseai apply -f file.yaml            # declarative create/update
+kubectl -n pulseai delete -f file.yaml           # declarative delete
+kubectl -n pulseai explain deployment.spec       # built-in docs
+```
+
+Useful shortcuts: `po` (pods), `svc`, `deploy`, `cm`, `sec`, `no` (nodes), `-o yaml`, `--watch`.
+
+---
+
+## 5. Labs (do these in order)
+
+### Lab A — Reconciliation / self-healing
+
+```powershell
+kubectl -n pulseai get pods
+kubectl -n pulseai delete pod -l app=backend
+kubectl -n pulseai get pods -w
+```
+
+The Deployment recreates the Pod automatically. **You declared 2 replicas; Kubernetes made it so.** This is the core idea.
+
+### Lab B — Scale up and down
+
+```powershell
+kubectl -n pulseai scale deployment/backend --replicas=3
+kubectl -n pulseai get pods
+kubectl -n pulseai describe service backend | Select-String Endpoints
+```
+
+The Service endpoints list grows. Requests through `backend:8000` are load-balanced across the 3 Pods. Scale back to 2 when done.
+
+### Lab C — Rolling update and rollback
+
+```powershell
+# Force a new ReplicaSet by restarting the Deployment
+kubectl -n pulseai rollout restart deployment/backend
+kubectl -n pulseai rollout status deployment/backend
+kubectl -n pulseai rollout history deployment/backend
+kubectl -n pulseai rollout undo deployment/backend
+```
+
+Watch the Pods: new ones come up, readiness probe passes, then old ones are terminated. No downtime if readiness is correct.
+
+### Lab D — ConfigMap vs Secret
+
+```powershell
+kubectl -n pulseai get configmap pulseai-config -o yaml
+kubectl -n pulseai get secret pulseai-secret -o yaml
+```
+
+Secret values are only **base64**, readable by anyone with `get secret` access. That is why real production uses a secret manager / encryption at rest / RBAC. To change config:
+
+```powershell
+# Edit LOG_LEVEL in 01-configmap.yaml, then:
+kubectl apply -f infra\k8s\01-configmap.yaml
+kubectl -n pulseai rollout restart deployment/backend
+```
+
+`envFrom` is read at **Pod start**, so a ConfigMap change requires a restart (mounted files can update without one — a useful advanced exercise).
+
+### Lab E — Probes: readiness vs liveness
+
+- **Readiness** = "send me traffic?" (failure removes the Pod from Service endpoints).
+- **Liveness** = "restart me if I am stuck".
+
+Exercise: temporarily change the backend readiness path to `/does-not-exist`, apply, and watch:
+
+```powershell
+kubectl -n pulseai get pods -w
+kubectl -n pulseai describe pod -l app=backend | Select-String -Pattern "Readiness|Liveness|Events" -Context 0,6
+```
+
+The Pod stays `Running` but `NOT READY` and gets no traffic. Restore the file and re-apply.
+
+### Lab F — Persistent storage with StatefulSet
+
+```powershell
+kubectl -n pulseai get pvc
+kubectl -n pulseai delete pod -l app=postgres
+kubectl -n pulseai get pods -w
+```
+
+The replacement Postgres Pod reattaches the **same PVC**. Data survives Pod deletion. (Deleting the PVC is what actually destroys it.)
+
+### Lab G — Migration Job
+
+```powershell
+kubectl -n pulseai delete job pulseai-migrate
+kubectl apply -f infra\k8s\06-db-migrate-job.yaml
+kubectl -n pulseai logs -f job/pulseai-migrate
+```
+
+A Job runs once to completion; a Deployment runs forever. Same image, different workload type. The `wait-for-postgres` initContainer demonstrates startup dependencies (production should still make the app retry, not rely only on init containers).
+
+### Lab H — HPA (autoscaling)
+
+```powershell
+# Metrics-server is needed for CPU metrics. kind needs insecure TLS to its kubelet:
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+kubectl -n kube-system patch deployment metrics-server --type=json `
+  -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+
+kubectl -n pulseai top pods
+kubectl -n pulseai get hpa
+```
+
+Generate load (`for ($i=0; $i -lt 200; $i++) { Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing }`) and watch `kubectl -n pulseai get hpa -w`. Note: HPA scales Deployments, not StatefulSets/Jobs.
+
+### Lab I — NetworkPolicies (optional, with Calico)
+
+kind's default CNI ignores NetworkPolicy. To enforce them, recreate the cluster with Calico, then:
+
+```powershell
+kubectl apply -f infra\k8s\12-networkpolicy.yaml
+kubectl -n pulseai get networkpolicy
+```
+
+Default-deny ingress + explicit allows is the production starting point. Egress is left open in this lab because the app calls Groq/Brevo and DNS; in production you would lock egress down too.
+
+### Lab J — Secret rotation
+
+```powershell
+# Change JWT_SECRET_KEY in secret.yaml, then:
+kubectl apply -f infra\k8s\secret.yaml
+kubectl -n pulseai rollout restart deployment/backend
+kubectl -n pulseai rollout restart deployment/worker
+```
+
+Existing JWT cookies become invalid — expected. Never commit `secret.yaml`.
+
+---
+
+## 6. Troubleshooting cheat sheet
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `ImagePullBackOff` / `ErrImagePull` | Image not loaded into kind | `kind load docker-image ... --name pulseai` |
+| `CrashLoopBackOff` on backend | Bad `DATABASE_URL`, secret not created, DB not ready | `kubectl -n pulseai logs <pod> --previous`, `describe pod` |
+| Job fails | Migration cannot reach Postgres | Check secret + `kubectl -n pulseai logs job/pulseai-migrate` |
+| Pod `Pending` | No storage/PVC, insufficient resources | `kubectl -n pulseai describe pod <pod>` → Events |
+| Health probe fails | Wrong path/port | `kubectl -n pulseai logs <pod>`, check `01-configmap.yaml` |
+| Login cookie not sent | `COOKIE_SECURE=true` over HTTP, wrong CORS | Lab uses `false` + `lax`; production needs HTTPS |
+| `kubectl` context wrong | Using wrong cluster | `kubectl config use-context kind-pulseai` |
+
+---
+
+## 7. What this teaches vs what it does not
+
+**You will learn (and can put on your CV):** declarative desired state, Pods/Deployments/ReplicaSets, Services and cluster DNS, ConfigMap/Secret split, liveness/readiness probes, rolling updates and rollbacks, resource requests/limits, PVC/StatefulSet for stateful data, Jobs vs Deployments, HPA, namespace scoping, and real debugging (`logs`, `describe`, `events`, `exec`).
+
+**You still need cloud/production learning:**
+
+- Managed services: cloud DB backups/HA, managed Redis/Kafka, object storage.
+- Ingress controller + real DNS + TLS/certificates (cert-manager), not NodePort.
+- Cloud IAM / RBAC integration and workload identity (IRSA, GKE Workload Identity, etc.).
+- Multi-node scheduling, affinity/taints/tolerations, topology spread, pod disruption budgets.
+- StorageClasses, CSI drivers, volume expansion, backup/restore.
+- Observability stack: Prometheus + Grafana + Loki/OpenTelemetry, SLOs, alerting.
+- Secret managers (Vault, AWS Secrets Manager, SOPS) and encryption at rest.
+- Helm/Kustomize at scale, GitOps (Argo CD/Flux), CI → image → deploy pipelines.
+- Cluster upgrades, node pooling, cost optimization, autoscaling node groups.
+- Real global concerns: CDN, WAF, DDoS protection, rate limiting at the edge, compliance.
+
+Local kind gives you the **Kubernetes fundamentals**; the list above is the **production layer** you add later.
+
+---
+
+## 8. Clean up / restart
+
+```powershell
+kind delete cluster --name pulseai
+# Then repeat section 3 to rebuild from scratch.
+```
+
+If local images change, rebuild and reload:
+
+```powershell
+docker build -f backend\Dockerfile  -t pulseai-backend:local .
+kind load docker-image pulseai-backend:local --name pulseai
+kubectl -n pulseai rollout restart deployment/backend deployment/worker
+```

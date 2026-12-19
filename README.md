@@ -114,7 +114,11 @@ npm run build
 
 ## Demo limits / abuse protection
 
-This is a public portfolio demo. Per-user daily limits are enforced for notes, ask, agent, reindex, and voice transcription. Global demo caps (e.g. shared daily AI/email quotas with a friendly "try again tomorrow" message) are planned to further protect free-tier API usage.
+This is a public portfolio demo. Per-user daily limits are enforced for notes, ask, agent, reindex, and voice transcription. Auth endpoints (`register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `reset-password`) use fixed-window rate limits per IP **and** per email (configurable via `AUTH_*_LIMIT` / `AUTH_*_WINDOW_SECONDS`), returning `429` with a friendly message and `Retry-After`. Global demo caps (e.g. shared daily AI/email quotas with a friendly "try again tomorrow" message) are planned to further protect free-tier API usage.
+
+## Local Kubernetes lab (learning)
+
+A full local Kubernetes setup lives in [`infra/k8s/README.md`](infra/k8s/README.md). It uses `kind` + Docker and teaches Deployments, Services, ConfigMaps/Secrets, probes, StatefulSets/PVCs, Jobs, HPA, rollouts, and debugging. It is a learning environment, not a production deployment.
 
 ## Notes / roadmap
 
@@ -125,6 +129,8 @@ This is a public portfolio demo. Per-user daily limits are enforced for notes, a
 - [x] RAG + grounded ask + agent
 - [x] File attachments
 - [x] Voice notes (transcribe -> edit -> save)
+- [x] Auth/IP rate limits (register/login/verify/resend/forgot/reset)
+- [x] Local Kubernetes lab (kind) + learning guide
 - [ ] Global demo quota caps across AI/email actions
 - [ ] CI quality gates / deployment hardening
 

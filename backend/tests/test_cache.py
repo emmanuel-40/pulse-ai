@@ -14,6 +14,13 @@ def _payload(content: str = "Cached note") -> NoteCreate:
     return NoteCreate(title="Cache test", content=content, source_type="text")
 
 
+def test_incr_with_ttl_counts_a_fixed_window() -> None:
+    cache = InMemoryCache()
+    assert cache.incr_with_ttl("ratelimit:test", 60) == 1
+    assert cache.incr_with_ttl("ratelimit:test", 60) == 2
+    assert cache.get("ratelimit:test") == "2"
+
+
 def test_list_uses_cache_and_invalidates_on_create(
     auth_client: TestClient,
     cache: InMemoryCache,
@@ -112,6 +119,9 @@ def test_broken_cache_does_not_break_api(db_session: Session, user) -> None:
             raise RuntimeError("cache down")
 
         def incr(self, key: str) -> int:
+            raise RuntimeError("cache down")
+
+        def incr_with_ttl(self, key: str, ttl: int) -> int:
             raise RuntimeError("cache down")
 
     app = create_app()

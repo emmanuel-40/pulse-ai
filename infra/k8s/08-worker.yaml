@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: pulseai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      containers:
+        - name: worker
+          image: pulseai-backend:local
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          command: ["python", "worker/run.py"]
+          envFrom:
+            - configMapRef:
+                name: pulseai-config
+            - secretRef:
+                name: pulseai-secret
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "test -f worker/run.py"]
+            initialDelaySeconds: 3
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi

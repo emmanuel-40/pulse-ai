@@ -22,6 +22,8 @@ class Cache(Protocol):
 
     def incr(self, key: str) -> int: ...
 
+    def incr_with_ttl(self, key: str, ttl: int) -> int: ...
+
 
 class InMemoryCache:
     """Small cache used by tests and as a safe fallback."""
@@ -68,6 +70,22 @@ class InMemoryCache:
             self._data[key] = (str(new_value), None)
             return new_value
 
+    def incr_with_ttl(self, key: str, ttl: int) -> int:
+        """Atomic increment that keeps the TTL from the first hit (fixed window)."""
+        with self._lock:
+            now = __import__("time").monotonic()
+            entry = self._data.get(key)
+            if entry is None or (entry[1] is not None and entry[1] < now):
+                self._data[key] = ("1", now + ttl if ttl > 0 else None)
+                return 1
+            value, expires_at = entry
+            try:
+                new_value = int(value) + 1
+            except (TypeError, ValueError):
+                new_value = 1
+            self._data[key] = (str(new_value), expires_at)
+            return new_value
+
 
 class RedisCache:
     def __init__(self, client: redis.Redis) -> None:
@@ -88,6 +106,14 @@ class RedisCache:
         if int(val) == 1:
             val = self.client.incr(key)
         return int(val)
+
+    def incr_with_ttl(self, key: str, ttl: int) -> int:
+        """Atomic increment with a TTL set only on the first hit (fixed window)."""
+        pipe = self.client.pipeline(transaction=True)
+        pipe.incr(key)
+        pipe.expire(key, ttl, nx=True)
+        count, _ = pipe.execute()
+        return int(count)
 
 
 _cache: Cache | None = None

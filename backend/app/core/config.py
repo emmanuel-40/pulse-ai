@@ -29,6 +29,23 @@ class Settings(BaseSettings):
     email_code_resend_seconds: int = 60
     frontend_url: str = "http://localhost:5173"
 
+    # Auth rate limits (fixed window, per IP and per email)
+    # Keep these generous for real users; they exist to stop brute force/spam.
+    auth_register_limit: int = 10
+    auth_register_window_seconds: int = 3600
+    auth_login_limit: int = 10
+    auth_login_window_seconds: int = 300
+    auth_verify_limit: int = 12
+    auth_verify_window_seconds: int = 900
+    auth_resend_limit: int = 5
+    auth_resend_window_seconds: int = 3600
+    auth_forgot_limit: int = 5
+    auth_forgot_window_seconds: int = 3600
+    auth_reset_limit: int = 12
+    auth_reset_window_seconds: int = 900
+    # Set true only behind a trusted reverse proxy that overwrites X-Forwarded-For.
+    trust_proxy_headers: bool = False
+
     # Basic abuse protection (per-user daily quotas)
     daily_note_limit: int = 100
     daily_ask_limit: int = 30
