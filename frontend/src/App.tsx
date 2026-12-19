@@ -125,7 +125,7 @@ function Dashboard({ onLogout, email }: { onLogout: () => void; email: string })
       <div className="mt-8 flex flex-wrap gap-2 text-xs text-slate-300">
         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">Summaries & action items</span>
         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">Ask your notes</span>
-        <span className="rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 inline-flex items-center gap-1.5"><Mic className="h-3.5 w-3.5" />Voice notes (coming next)</span>
+        <span className="rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1.5 inline-flex items-center gap-1.5"><Mic className="h-3.5 w-3.5" />Voice notes</span>
       </div>
 
       <div className="mt-10"><ApiStatus /></div>
@@ -175,7 +175,7 @@ function Landing() {
               <div key={t} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p className="font-medium text-white">{t}</p><p className="mt-1 text-slate-400 leading-6">{d}</p></div>
             ))}
           </div>
-          <p className="mt-6 inline-flex items-center gap-2 text-sm text-slate-400"><Mic className="h-4 w-4 text-violet-300" />Voice notes support is on the roadmap.</p>
+          <p className="mt-6 inline-flex items-center gap-2 text-sm text-slate-400"><Mic className="h-4 w-4 text-violet-300" />Record a voice note and save it as text.</p>
         </div>
         <div>
           {showAuth ? <AuthCard /> : (
@@ -202,3 +202,4 @@ export default function App() {
   if (!user) return <Landing />;
   return <Dashboard email={user.email} onLogout={() => logoutMutation.mutate()} />;
 }
+

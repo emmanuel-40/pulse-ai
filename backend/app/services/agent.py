@@ -152,23 +152,18 @@ def build_agent_graph(db: Session):
                 "model": None,
             }
 
-        bullets = "\n".join(f"- {block[:180]}" for block in context_blocks[:3])
+        bullets = "\n".join(f"- {block[:220]}" for block in context_blocks[:3])
         return {
-            "answer": (
-                "Based on your notes, here is the most relevant context:\n"
-                f"{bullets}\n\n"
-                "I can answer more precisely if you ask a narrower question."
-            ),
+            "answer": f"From your notes (most relevant):\n{bullets}",
             "provider": "retrieval-fallback",
             "model": None,
         }
 
     def guardrail_node(state: AgentState) -> AgentState:
-        answer = _UUID_RE.sub("[redacted]", state.get("answer", "")).strip()
-        if state.get("tool_error"):
-            # Keep errors internal; user gets a safe response.
-            if not answer:
-                answer = "I could not use the note tools right now. Please try again."
+        answer = str(state.get("answer") or "").strip()
+        answer = _UUID_RE.sub("[redacted]", answer)
+        if not answer:
+            answer = "I could not generate a safe answer from your notes right now."
         return {"answer": answer}
 
     graph = StateGraph(AgentState)
@@ -185,18 +180,19 @@ def build_agent_graph(db: Session):
 
 
 def run_agent(db: Session, request: str, *, owner_id: UUID, max_sources: int = 3) -> AgentResult:
-    app = build_agent_graph(db)
-    result = app.invoke(
-        {
-            "request": request.strip(),
-            "owner_id": owner_id,
-            "max_sources": max(1, min(max_sources, 5)),
-        }
-    )
+    max_sources = max(1, min(max_sources, 5))
+    graph = build_agent_graph(db)
+    result = graph.invoke({"request": request.strip(), "owner_id": owner_id, "max_sources": max_sources})
+
+    tool_name = str(result.get("tool_name") or "unknown")
+    if tool_name not in ALLOWED_TOOLS:
+        tool_name = "unknown"
+
+    sources = [str(s) for s in (result.get("sources") or [])[:max_sources]]
     return AgentResult(
-        answer=result["answer"],
-        provider=result.get("provider", "retrieval-fallback"),
+        answer=str(result.get("answer") or "I could not generate an answer."),
+        provider=str(result.get("provider") or "retrieval-fallback"),
         model=result.get("model"),
-        tool_used=result.get("tool_name", "none"),
-        sources=result.get("sources", []),
+        tool_used=tool_name,
+        sources=sources,
     )

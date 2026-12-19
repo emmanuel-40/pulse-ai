@@ -54,6 +54,12 @@ export const attachmentExtractSchema = z.object({
 });
 export type AttachmentExtract = z.infer<typeof attachmentExtractSchema>;
 
+export const transcribeResponseSchema = z.object({
+  text: z.string(),
+  filename: z.string(),
+});
+export type TranscribeResponse = z.infer<typeof transcribeResponseSchema>;
+
 export const ragChunkSchema = z.object({
   note_id: z.string().uuid(),
   chunk_index: z.number().int(),

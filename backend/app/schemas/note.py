@@ -18,6 +18,11 @@ class NoteCreate(BaseModel):
     source_type: str = Field(default="text", pattern="^(text|audio|file)$")
 
 
+class TranscribeResponse(BaseModel):
+    text: str
+    filename: str
+
+
 class NoteOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

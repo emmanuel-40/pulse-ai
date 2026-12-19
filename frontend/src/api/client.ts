@@ -10,6 +10,7 @@ import {
   notesSchema,
   ragAskResponseSchema,
   ragReindexResponseSchema,
+  transcribeResponseSchema,
   type AgentRunResponse,
   type AttachmentExtract,
   type AuthUser,
@@ -19,6 +20,7 @@ import {
   type Note,
   type RagAskResponse,
   type RagReindexResponse,
+  type TranscribeResponse,
 } from "../types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -124,6 +126,14 @@ export async function extractAttachment(file: File): Promise<AttachmentExtract> 
   formData.append("file", file);
   const response = await request("/api/attachments/extract", { method: "POST", body: formData });
   return parseResponse(response, attachmentExtractSchema);
+}
+
+export async function transcribeAudio(file: Blob): Promise<TranscribeResponse> {
+  const formData = new FormData();
+  const name = file instanceof File && file.name ? file.name : "voice-note.webm";
+  formData.append("file", file, name);
+  const response = await request("/api/notes/transcribe", { method: "POST", body: formData });
+  return parseResponse(response, transcribeResponseSchema);
 }
 
 export async function createNote(input: CreateNoteInput, idempotencyKey: string): Promise<Note> {

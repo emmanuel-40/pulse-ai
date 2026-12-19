@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     daily_ask_limit: int = 30
     daily_agent_limit: int = 30
     daily_reindex_limit: int = 10
+    daily_transcribe_limit: int = 20
 
     # Kafka (local Redpanda when available; Aiven in cloud)
     event_broker: str = "kafka"
@@ -48,8 +49,10 @@ class Settings(BaseSettings):
 
     # Model/LLM services
     groq_api_key: str = ""
-    groq_model: str = "llama-3.1-8b-instant"
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_whisper_model: str = "whisper-large-v3-turbo"
     model_service_url: str = "http://localhost:8001"
+    max_audio_upload_mb: int = 15
 
     # RAG / embeddings
     rag_enabled: bool = False
@@ -68,3 +71,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

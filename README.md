@@ -1,197 +1,133 @@
-# PulseAI
+﻿# PulseAI
 
-PulseAI is a full-stack AI note processing platform. It accepts notes through a web UI, processes them asynchronously, and returns structured AI analysis (summary, action items, keywords, and category) with reliable backend engineering patterns.
+PulseAI is a full-stack AI note assistant. You can capture notes (text, file upload, or voice), get structured AI analysis (summary, action items, keywords, category), and ask questions over your own notes.
 
-This project is built as a portfolio project to demonstrate applied AI engineering: API design, async event processing, caching, ML/NLP integration, model training/fine-tuning, and production-style reliability controls.
+Built as a portfolio project to demonstrate applied AI engineering: FastAPI + Postgres + Redis + Kafka/Redpanda, async processing, RAG, LLM integration, and production-style auth/reliability patterns.
 
-## What PulseAI does
+## What it does
 
-1. A user creates a note in the React UI.
-2. The FastAPI backend validates and stores the note in Postgres.
-3. The same transaction writes an outbox event (`note.created`) for async processing.
-4. A worker publishes/consumes events (in-memory broker locally, Kafka/Redpanda adapter supported).
-5. The worker calls the model service for analysis, with a safe local fallback if the model service is unavailable.
-6. The analysis is stored in Postgres and shown in the UI.
+1. Sign up with email + password, verify with a 6-digit code (no link), then sign in.
+2. Create a note by typing, uploading a file (TXT/MD/CSV/JSON/log/PDF/DOCX), or recording/uploading voice.
+3. Voice audio is transcribed to text (Groq Whisper), you can edit it, then save it as a note.
+4. Notes are stored in Postgres (per-user) and processed asynchronously.
+5. A worker consumes events (Kafka/Redpanda), analyzes notes via the model service (with safe fallback), and stores results.
+6. You can search/ask your notes (RAG) and use the assistant/agent mode.
 
-The UI shows product information only (note, status, summary, action items, keywords, category). Internal IDs/keys are not exposed.
+The UI shows product information only (no internal IDs/queue/provider internals).
 
 ## Implemented features
 
-- FastAPI backend with health/readiness endpoints (`/healthz`, `/readyz`)
-- Notes API with pagination (`POST /api/notes`, `GET /api/notes`, `GET /api/notes/{id}`)
-- File attachments: `POST /api/attachments/extract` reads TXT/MD/CSV/JSON/log/PDF/DOCX (max 5 MB) into editable text before saving a note
-- PostgreSQL + SQLAlchemy + Alembic migrations
-- Idempotent create requests using `Idempotency-Key` + request fingerprint (safe retries, `409` on key reuse with different payload)
-- Redis read-through cache for note list/detail with versioned invalidation and graceful fallback
-- Transactional outbox pattern for reliable event publishing
-- Background worker with dedupe (`processed_events`), atomic claim (`pending -> processing`), retries with exponential backoff + jitter, and dead-letter handling
-- Separate model-service (`POST /analyze`) for AI analysis
-- React + TypeScript + Tailwind + TanStack Query + Zod frontend with a capture panel, upload/dropzone, paged “All notes” library, truncated notes with expand, and two ask modes
-
-## AI/ML (current)
-
-PulseAI uses a hybrid, honest AI approach:
-
-- **Pretrained transformer inference:** Hugging Face summarization pipeline support (configurable) for note summarization.
-- **Fine-tuned category classifier (Track A):**
-  - Labeled dataset (`ml/data/notes_labeled.jsonl`) and reproducible train/val/test split.
-  - Baseline: TF-IDF + Logistic Regression (scikit-learn).
-  - Fine-tuned transformer: DistilBERT sequence classification (Hugging Face Transformers).
-  - Evaluation metrics saved to artifacts (accuracy/macro F1).
-- **Fine-tuned summarization PoC (Track B):**
-  - Small labeled summary dataset (`ml/data/summaries_labeled.jsonl`).
-  - Fine-tuned T5-small summarization proof of concept on CPU.
-- **Model versioning + fallback:** responses include `model_version`; model-service/worker fall back to rules when ML models are unavailable.
-- **RAG foundation (Track C):** notes are chunked deterministically, embedded with `all-MiniLM-L6-v2` (384 dimensions), and stored in pgvector with an HNSW cosine index.
-- **Grounded Q&A:** `/api/rag/search` and `/api/rag/ask` use semantic retrieval with a lexical fallback; Groq is used when configured, otherwise answers come from a safe retrieval fallback. In the UI, **Find in notes** searches note text directly; **Assistant** understands the request and chooses between searching notes and listing recent notes.
-- **Async reindex:** `POST /api/rag/reindex` queues a DB-backed job (atomic claim, retries with backoff/jitter) and the worker rebuilds chunks off the request path; `GET /api/rag/reindex/{job_id}` reports status without exposing job details in the UI.
-- **LangGraph agent practice:** `POST /api/agent/run` runs a validated `plan -> tool -> answer -> guardrail` graph. Tools are allowlisted (`search_notes`, `recent_notes`), outputs are schema-validated, and internal IDs are stripped before responses leave the API.
-
-Note: this project uses pretrained models and small fine-tuning experiments. It does not claim training a foundation/LLM model from scratch.
-
-## Reliability and safety
-
-- Idempotency keys for safe retries
-- Transactional outbox (no "saved note but lost event" gap)
-- Dedupe and atomic status transitions to prevent double processing
-- Retry backoff with jitter and dead-letter path for failed events
-- Bounded retries with jitter for Groq and model-service transient failures; auth/validation errors are never retried
-- DB statement timeout to prevent slow queries from hanging requests
-- Input validation (Pydantic/Zod) and bounded model inputs
-- Timeouts/fallbacks around model inference
-- No secrets committed; local `.env` files are gitignored
-- Internal technical IDs/keys are kept out of the UI
+- **Auth (JWT cookie):** register, email verification code, login, logout, `/me`, forgot/reset password (6-digit code via Brevo). No Google OAuth.
+- **Security/abuse controls:** HttpOnly JWT cookie (+ server-side validation), per-user data ownership (`owner_id` scoping), per-user daily quotas (notes/ask/agent/reindex/transcribe). Demo global caps are planned (see below).
+- **Notes API:** create/list/get/delete notes; idempotent create (`Idempotency-Key`).
+- **Attachments:** `POST /api/attachments/extract` extracts text from TXT/MD/CSV/JSON/log/PDF/DOCX (max 5 MB) into editable note text.
+- **Voice notes:** `POST /api/notes/transcribe` transcribes uploaded/recorded audio via Groq Whisper; transcript is editable before saving. Audio is not stored.
+- **Async pipeline:** transactional outbox + worker, retries/backoff, dedupe/atomic claim, DLQ handling.
+- **RAG/Ask:** pgvector chunk storage + semantic/lexical retrieval, grounded Q&A (`/api/rag/search`, `/api/rag/ask`) with Groq when configured and retrieval fallback otherwise.
+- **Agent:** LangGraph `plan -> tool -> answer -> guardrail` with allowlisted tools (`search_notes`, `recent_notes`).
+- **Frontend:** React + TypeScript + Vite + Tailwind + TanStack Query + Zod.
 
 ## Tech stack
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, TanStack Query, Zod
 - **Backend:** Python, FastAPI, SQLAlchemy, Alembic, Pydantic
-- **Data/Infra:** PostgreSQL, Redis, Kafka/Redpanda adapter (Aiven-ready)
-- **AI/ML:** Hugging Face Transformers, PyTorch, scikit-learn, pandas/numpy, LangGraph
-- **Worker/Services:** Python worker, model-service (FastAPI)
-- **Planned:** TTS, CI quality gates, Docker/Kubernetes deployment hardening
-
-## Project structure
-
-```text
-backend/        FastAPI API, DB models, migrations, services, tests
-worker/         Async outbox publisher/consumer worker
-model-service/  AI analysis service (rules/HF/fine-tuned model loading)
-frontend/       React + TypeScript UI
-ml/             Datasets, training scripts, evaluation artifacts (local)
-infra/          Infrastructure manifests
-docs/           Environment and project docs
-```
+- **Data/Infra:** PostgreSQL (+ pgvector), Redis, Kafka/Redpanda
+- **AI/ML:** Groq (chat + Whisper), Hugging Face / sentence-transformers, scikit-learn/PyTorch (training experiments), LangGraph
+- **Services:** worker, model-service
 
 ## Local development
 
 ### Prerequisites
-
 - Python 3.12+
 - Node.js 20+
-- PostgreSQL (local app is fine)
-- Redis (local Docker is fine)
+- Docker (for Postgres/Redis/Redpanda) or local equivalents
 
-### 1. Configure environment
+### 1) Start infra (Docker)
+```powershell
+docker compose up -d
+```
+Default local ports: Postgres `localhost:5433`, Redis `6379`, Redpanda `19092`.
 
+### 2) Configure env
 Create local env files (gitignored):
+- `backend/.env` (copy from `backend/.env.example`)
+- `frontend/.env` if needed (`VITE_API_URL=http://127.0.0.1:8000`)
 
-- `backend/.env`
-- `frontend/.env`
+Important backend env vars:
+- `DATABASE_URL` (use Docker pgvector Postgres on `localhost:5433`)
+- `JWT_SECRET_KEY` (set a strong value)
+- `TOKEN_XOR_KEY` (cookie obfuscation key; defense-in-depth)
+- `COOKIE_SECURE=false`, `COOKIE_SAMESITE=lax` for local dev
+- `GROQ_API_KEY` for AI answers + voice transcription
+- `GROQ_MODEL` (default `openai/gpt-oss-20b`) and `GROQ_WHISPER_MODEL` (`whisper-large-v3-turbo`)
+- `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` for email codes (if not set, codes are logged in dev)
 
-See `docs/environment.md` for local and production settings.
-
-### 2. Run backend
-
+### 3) Backend
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-.\.venv\Scripts\python -m alembic upgrade head
-uvicorn app.main:app --reload
+$env:PYTHONPATH='.'; .\.venv\Scripts\python -m alembic upgrade head
+$env:PYTHONPATH='.'; uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-API: `http://127.0.0.1:8000/healthz`
-
-### 3. Run worker
-
+### 4) Worker (optional but recommended for async processing)
 ```powershell
 cd backend
 .\.venv\Scripts\python ..\worker\run.py
 ```
 
-Use `--once` for a single poll cycle. `EVENT_BROKER=kafka` is the default; keep Redpanda running locally (or point to Aiven in production).
-
-### 4. Run model service
-
-```powershell
-cd model-service
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8001
-```
-
-### 5. Run frontend
-
+### 5) Frontend
 ```powershell
 cd frontend
 npm install
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-UI: `http://127.0.0.1:5173`
+UI: http://127.0.0.1:5173  
+API: http://127.0.0.1:8000/healthz
 
-## API (main endpoints)
+## API (main)
 
-- `GET /healthz` - liveness
-- `GET /readyz` - readiness (DB check)
-- `POST /api/notes` - create note (requires `Idempotency-Key`)
-- `GET /api/notes?limit=&offset=` - list notes
-- `GET /api/notes/{id}` - get note with analysis fields
-
-Model service:
-
-- `GET /healthz`
-- `POST /analyze`
+- `GET /healthz`, `GET /readyz`
+- Auth: `POST /api/auth/register`, `/verify-email`, `/resend-verification`, `/login`, `/forgot-password`, `/reset-password`, `/logout`, `GET /api/auth/me`
+- Notes: `POST /api/notes`, `GET /api/notes`, `GET /api/notes/{id}`, `DELETE /api/notes/{id}`
+- Attachments: `POST /api/attachments/extract`
+- Voice: `POST /api/notes/transcribe`
+- RAG: `POST /api/rag/search`, `POST /api/rag/ask`, `POST /api/rag/reindex`, `GET /api/rag/reindex/{job_id}`
+- Agent: `POST /api/agent/run`
 
 ## Testing
 
 Backend:
-
 ```powershell
 cd backend
-.\.venv\Scripts\python -m pytest -q
-.\.venv\Scripts\python -m ruff check .
+$env:PYTHONPATH='.'; .\.venv\Scripts\python -m pytest -q
 ```
 
 Frontend:
-
 ```powershell
 cd frontend
 npm run build
 ```
 
-## Roadmap
+## Demo limits / abuse protection
 
-- [x] Project scaffold + health checks
-- [x] Notes API + idempotency + migrations
-- [x] Redis caching + frontend notes UI
-- [x] Async outbox/worker pipeline + dedupe/retries/DLQ
-- [x] Model service integration
-- [x] HF/ML training pipeline groundwork (category + summarization PoC)
-- [x] pgvector embeddings + RAG retrieval
-- [x] Groq LLM grounded Q&A (with retrieval fallback)
-- [x] LangGraph tool-using agent (safe/allowlisted tools)
-- [x] Bounded retries/timeouts + async RAG reindex jobs
-- [x] File attachments + modern UI (paged library, expandable notes, clearer ask modes)
-- [ ] Voice notes with transcription
-- [ ] Evaluation and CI quality gates
-- [ ] Deployment hardening (Vercel/Render/Neon/Aiven/HF Spaces) and local Kubernetes demo
+This is a public portfolio demo. Per-user daily limits are enforced for notes, ask, agent, reindex, and voice transcription. Global demo caps (e.g. shared daily AI/email quotas with a friendly "try again tomorrow" message) are planned to further protect free-tier API usage.
 
-## Notes
+## Notes / roadmap
 
-- Local development uses existing Postgres/Redis when available.
-- Kafka/Redpanda is supported by adapter; local Docker availability depends on machine/network.
-- ML artifacts are generated locally and ignored by git.
+- [x] Auth (JWT cookie) + email verification/reset codes (Brevo)
+- [x] Per-user ownership + per-user quotas
+- [x] Notes CRUD + idempotency + cache
+- [x] Async outbox/worker + model-service analysis
+- [x] RAG + grounded ask + agent
+- [x] File attachments
+- [x] Voice notes (transcribe -> edit -> save)
+- [ ] Global demo quota caps across AI/email actions
+- [ ] CI quality gates / deployment hardening
+
+## License
+
+Proprietary. All rights reserved. See `LICENSE` (portfolio viewing only; no reuse/copy/distribution without written permission).

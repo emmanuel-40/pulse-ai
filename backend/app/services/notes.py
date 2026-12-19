@@ -74,7 +74,7 @@ def create_note(
 
     # Best-effort chunk indexing after commit so it never breaks note creation/idempotency.
     try:
-        sync_note_chunks(db, note)
+        sync_note_chunks(db, note, embed=False)
         db.commit()
     except Exception:
         db.rollback()
@@ -179,7 +179,7 @@ def mark_note_completed(
         db.refresh(note)
         # Keep RAG chunks in sync for completed notes.
         try:
-            sync_note_chunks(db, note)
+            sync_note_chunks(db, note, embed=False)
             db.commit()
         except Exception:
             db.rollback()
@@ -191,3 +191,4 @@ def mark_note_failed(db: Session, note_id: UUID, *, cache: Cache | None = None) 
     note = transition_note_status(db, note_id, NoteStatus.failed)
     safe_invalidate(cache, note_id=note.id, owner_id=note.owner_id)
     return note
+

@@ -1,6 +1,16 @@
 ﻿import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -8,7 +18,7 @@ from app.core.errors import IdempotencyConflict, NoteNotFound
 from app.db.session import get_db
 from app.models.note import Note
 from app.models.user import User
-from app.schemas.note import NoteCreate, NoteOut
+from app.schemas.note import NoteCreate, NoteOut, TranscribeResponse
 from app.services.auth import get_current_user
 from app.services.cache import (
     ITEM_TTL_SECONDS,
@@ -25,6 +35,7 @@ from app.services.cache import (
 )
 from app.services.limits import DailyLimitExceeded, enforce_daily_limit, raise_limit_http
 from app.services.notes import create_note, delete_note, get_note, list_notes
+from app.services.transcription import TranscriptionError, transcribe_audio
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
 
@@ -70,6 +81,31 @@ def create_note_endpoint(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.message) from exc
 
     return NoteOut.model_validate(_serialize_note(note))
+
+
+@router.post("/transcribe", response_model=TranscribeResponse)
+async def transcribe_note_audio_endpoint(
+    file: UploadFile = File(...),
+    cache: Cache = Depends(get_cache),
+    current_user: User = Depends(get_current_user),
+) -> TranscribeResponse:
+    try:
+        enforce_daily_limit(
+            cache,
+            user_id=current_user.id,
+            action="transcribe",
+            limit=settings.daily_transcribe_limit,
+        )
+    except DailyLimitExceeded as exc:
+        raise_limit_http(exc)
+
+    data = await file.read()
+    try:
+        result = transcribe_audio(data=data, content_type=file.content_type, filename=file.filename)
+    except TranscriptionError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return TranscribeResponse(text=result.text, filename=file.filename or "voice-note.webm")
 
 
 @router.get("", response_model=list[NoteOut])

@@ -80,10 +80,10 @@ def _lexical_score(query: str, content: str) -> float:
     return hits / len(q_tokens)
 
 
-def sync_note_chunks(db: Session, note: Note, *, embedder: Embedder | None = None) -> int:
+def sync_note_chunks(db: Session, note: Note, *, embedder: Embedder | None = None, embed: bool = True) -> int:
     """Rebuild stored chunks for a note (idempotent)."""
     chunks = chunk_text(note.content)
-    vectors = _embed_texts([c.content for c in chunks], embedder=embedder)
+    vectors = _embed_texts([c.content for c in chunks], embedder=embedder) if embed else [None] * len(chunks)
 
     try:
         with db.begin_nested():
@@ -230,7 +230,7 @@ def search_note_chunks(
     return (filtered or scored)[: max(1, min(limit, 20))]
 
 
-def _build_grounded_fallback_answer(query: str, matches: list[ChunkMatch]) -> str:
+def _build_grounded_fallback_answer(question: str, matches: list[ChunkMatch]) -> str:
     if not matches:
         return (
             "I could not find relevant notes yet. Try reindexing notes or asking with different keywords."
@@ -239,17 +239,14 @@ def _build_grounded_fallback_answer(query: str, matches: list[ChunkMatch]) -> st
     snippets: list[str] = []
     for match in matches[:3]:
         snippet = re.sub(r"\s+", " ", match.content).strip()
-        if len(snippet) > 180:
-            snippet = snippet[:177].rstrip() + "..."
-        snippets.append(f"- {snippet}")
+        if len(snippet) > 220:
+            snippet = snippet[:217].rstrip() + "..."
+        snippets.append(snippet)
 
-    joined = "\n".join(snippets)
-    return (
-        "Based on your saved notes, here is the most relevant context I found:\n"
-        f"{joined}\n\n"
-        "Answer (grounded summary): the notes above contain the closest information for your question. "
-        "If you want a more precise answer, ask a narrower question."
-    )
+    if len(snippets) == 1:
+        return f"From your notes: {snippets[0]}"
+    joined = "\n".join(f"- {s}" for s in snippets)
+    return f"From your notes (most relevant):\n{joined}"
 
 
 def answer_question(
@@ -267,3 +264,4 @@ def answer_question(
 
     answer = _build_grounded_fallback_answer(question, matches)
     return RagAnswer(answer=answer, matches=matches, model=None, provider="retrieval-fallback")
+

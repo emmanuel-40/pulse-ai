@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText, FileUp, Loader2, Sparkles, UploadCloud, X } from "lucide-react";
-import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+﻿import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { FileText, FileUp, Loader2, Mic, Sparkles, Square, UploadCloud, X } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 
-import { createNote, extractAttachment } from "../api/client";
+import { createNote, extractAttachment, transcribeAudio } from "../api/client";
 import { createNoteInputSchema, type CreateNoteInput } from "../types";
 import { newRequestKey } from "../utils/requestKey";
 
@@ -11,21 +11,34 @@ interface MutationInput {
   key: string;
 }
 
-type Mode = "write" | "upload";
+type Mode = "write" | "upload" | "voice";
 
 export function NoteForm() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
   const [mode, setMode] = useState<Mode>("write");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [sourceType, setSourceType] = useState<"text" | "file">("text");
+  const [sourceType, setSourceType] = useState<"text" | "file" | "audio">("text");
   const [fileName, setFileName] = useState<string | null>(null);
   const [charCount, setCharCount] = useState<number | null>(null);
   const [extracting, setExtracting] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [requestKey, setRequestKey] = useState(() => newRequestKey());
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    return () => {
+      mediaRecorderRef.current?.stream.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
 
   const mutation = useMutation({
     mutationFn: ({ input, key }: MutationInput) => createNote(input, key),
@@ -74,11 +87,75 @@ export function NoteForm() {
     if (file) void handleFile(file);
   }
 
-  function clearFile() {
+  function clearAttachment() {
     setFileName(null);
     setCharCount(null);
-    setContent("");
+    if (mode !== "voice") setContent("");
     setSourceType("text");
+  }
+
+  async function transcribeBlob(blob: Blob, name: string) {
+    setTranscribing(true);
+    setError("");
+    try {
+      const result = await transcribeAudio(new File([blob], name, { type: blob.type || "audio/webm" }));
+      setContent((prev) => (prev.trim() ? `${prev.trim()}\n\n${result.text}` : result.text));
+      setSourceType("audio");
+      setFileName(name);
+      setCharCount(result.text.length);
+      if (!title.trim()) setTitle("Voice note");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not transcribe that recording");
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  async function startRecording() {
+    setError("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError("Voice recording is not supported in this browser.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const preferred = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+      const recorder = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      recorder.onerror = () => { setError("Recording failed. Please try again."); setRecording(false); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        chunksRef.current = [];
+        if (blob.size > 0) await transcribeBlob(blob, "voice-note.webm");
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setError("Microphone access was blocked. Please allow microphone access and try again.");
+    }
+  }
+
+  function stopRecording() {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      recorder.stop();
+      setRecording(false);
+    }
+  }
+
+  async function onAudioFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file) await transcribeBlob(file, file.name || "voice-note.webm");
+    event.target.value = "";
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -107,26 +184,17 @@ export function NoteForm() {
         </span>
         <div>
           <h2 className="section-title">Capture a note</h2>
-          <p className="muted mt-1 text-xs">Write it, or drop in a file — we will do the reading.</p>
+          <p className="muted mt-1 text-xs">Write it, upload a file, or record a voice note.</p>
         </div>
       </div>
 
       <div className="mt-5 flex gap-1 rounded-xl border border-white/[0.06] bg-black/20 p-1">
-        <button
-          className={`tab ${mode === "write" ? "tab-active" : ""}`}
-          type="button"
-          onClick={() => setMode("write")}
-        >
-          Write
+        <button className={`tab ${mode === "write" ? "tab-active" : ""}`} type="button" onClick={() => setMode("write")}>Write</button>
+        <button className={`tab ${mode === "upload" ? "tab-active" : ""}`} type="button" onClick={() => setMode("upload")}>
+          <span className="inline-flex items-center justify-center gap-1.5"><FileUp className="h-3.5 w-3.5" /> Upload file</span>
         </button>
-        <button
-          className={`tab ${mode === "upload" ? "tab-active" : ""}`}
-          type="button"
-          onClick={() => setMode("upload")}
-        >
-          <span className="inline-flex items-center justify-center gap-1.5">
-            <FileUp className="h-3.5 w-3.5" /> Upload file
-          </span>
+        <button className={`tab ${mode === "voice" ? "tab-active" : ""}`} type="button" onClick={() => setMode("voice")}>
+          <span className="inline-flex items-center justify-center gap-1.5"><Mic className="h-3.5 w-3.5" /> Voice</span>
         </button>
       </div>
 
@@ -134,96 +202,76 @@ export function NoteForm() {
         {mode === "upload" && (
           <div>
             <div
-              className={`rounded-xl border border-dashed p-5 text-center transition ${
-                dragging ? "border-violet-400/60 bg-violet-500/10" : "border-white/15 bg-white/[0.02]"
-              }`}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
+              className={`rounded-xl border border-dashed p-5 text-center transition ${dragging ? "border-violet-400/60 bg-violet-500/10" : "border-white/15 bg-white/[0.02]"}`}
+              onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
               onDragLeave={() => setDragging(false)}
               onDrop={onDrop}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                accept=".txt,.text,.md,.markdown,.csv,.log,.json,.pdf,.docx"
-                onChange={onFileChange}
-              />
+              <input ref={fileInputRef} type="file" className="hidden" accept=".txt,.text,.md,.markdown,.csv,.log,.json,.pdf,.docx" onChange={onFileChange} />
               <UploadCloud className="mx-auto h-6 w-6 text-violet-300" />
-              <p className="mt-2 text-sm text-slate-200">
-                Drop a file here, or{" "}
-                <button
-                  className="font-semibold text-violet-300 underline-offset-4 hover:underline"
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  browse
-                </button>
+              <p className="mt-2 text-sm text-slate-200">Drop a file here, or{" "}
+                <button className="font-semibold text-violet-300 underline-offset-4 hover:underline" type="button" onClick={() => fileInputRef.current?.click()}>browse</button>
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">TXT · MD · CSV · JSON · PDF · DOCX — up to 5 MB</p>
+              <p className="mt-1 text-[11px] text-slate-500">TXT / MD / CSV / JSON / PDF / DOCX - up to 5 MB</p>
             </div>
-
-            {extracting && (
-              <p className="mt-2 flex items-center gap-2 text-xs text-violet-200">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading your file...
-              </p>
-            )}
-
-            {fileName && (
+            {extracting && <p className="mt-2 flex items-center gap-2 text-xs text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading your file...</p>}
+            {fileName && sourceType === "file" && (
               <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-2">
                 <span className="flex min-w-0 items-center gap-2 text-xs text-emerald-200">
                   <FileText className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{fileName}</span>
                   <span className="shrink-0 text-emerald-200/60">{charCount?.toLocaleString()} chars</span>
                 </span>
-                <button className="btn-ghost !px-1.5 !py-1" type="button" onClick={clearFile} aria-label="Remove file">
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <button className="btn-ghost !px-1.5 !py-1" type="button" onClick={clearAttachment} aria-label="Remove file"><X className="h-3.5 w-3.5" /></button>
               </div>
             )}
           </div>
         )}
 
+        {mode === "voice" && (
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              {!recording ? (
+                <button type="button" onClick={() => void startRecording()} disabled={transcribing} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-400 disabled:opacity-60">
+                  <Mic className="h-4 w-4" /> Start recording
+                </button>
+              ) : (
+                <button type="button" onClick={stopRecording} className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-400">
+                  <Square className="h-4 w-4" /> Stop recording
+                </button>
+              )}
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10">
+                <UploadCloud className="h-4 w-4" /> Upload audio
+                <input type="file" className="hidden" accept="audio/*,.webm,.mp3,.wav,.m4a,.ogg" onChange={(e) => void onAudioFileChange(e)} />
+              </label>
+              {recording && <span className="inline-flex items-center gap-2 text-xs text-rose-300"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />Recording...</span>}
+              {transcribing && <span className="inline-flex items-center gap-2 text-xs text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />Transcribing...</span>}
+            </div>
+            <p className="mt-3 text-[11px] text-slate-500">Record in your browser or upload an audio file. We transcribe it, then you can edit and save as a note.</p>
+            {fileName && sourceType === "audio" && (
+              <p className="mt-2 text-xs text-emerald-200">Transcribed from {fileName}. You can edit the text below before saving.</p>
+            )}
+          </div>
+        )}
+
         <div>
-          <label className="label" htmlFor="title">
-            Title <span className="normal-case tracking-normal text-slate-600">(optional)</span>
-          </label>
-          <input
-            id="title"
-            className="field"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Give this note a name"
-            maxLength={200}
-          />
+          <label className="label" htmlFor="title">Title <span className="normal-case tracking-normal text-slate-600">(optional)</span></label>
+          <input id="title" className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give this note a name" maxLength={200} />
         </div>
 
         <div>
           <label className="label" htmlFor="content">
-            {mode === "upload" && fileName ? "Extracted text — edit before saving" : "Your note"}
+            {mode === "upload" && fileName ? "Extracted text - edit before saving" : mode === "voice" ? "Transcript - edit before saving" : "Your note"}
           </label>
-          <textarea
-            id="content"
-            className="field min-h-[160px] resize-y"
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            placeholder="Paste meeting notes, a transcript, or anything worth remembering"
-            maxLength={20000}
-          />
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            {content.length.toLocaleString()} / 20,000 characters
-          </p>
+          <textarea id="content" className="field min-h-[160px] resize-y" value={content} onChange={(event) => { setContent(event.target.value); if (mode === "write" && sourceType !== "file" && sourceType !== "audio") setSourceType("text"); }} placeholder={mode === "voice" ? "Record or upload audio to generate a transcript..." : "Paste meeting notes, a transcript, or anything worth remembering"} maxLength={20000} />
+          <p className="mt-1.5 text-[11px] text-slate-500">{content.length.toLocaleString()} / 20,000 characters</p>
         </div>
 
         {error && <p className="error-box">{error}</p>}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
-            <Sparkles className="h-3.5 w-3.5 text-violet-400/70" /> Processed automatically
-          </p>
-          <button className="btn-primary" type="submit" disabled={mutation.isPending || extracting}>
+          <p className="flex items-center gap-1.5 text-[11px] text-slate-500"><Sparkles className="h-3.5 w-3.5 text-violet-400/70" /> Processed automatically</p>
+          <button className="btn-primary" type="submit" disabled={mutation.isPending || extracting || transcribing || recording}>
             {mutation.isPending ? "Saving..." : "Save note"}
           </button>
         </div>
