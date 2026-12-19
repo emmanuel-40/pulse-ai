@@ -1,0 +1,62 @@
+$ErrorActionPreference = "Stop"
+
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+Set-Location $root
+$cluster = "pulseai"
+
+foreach ($cmd in @("docker", "kubectl", "kind")) {
+    if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
+        throw "$cmd is not on your PATH. See infra/k8s/README.md."
+    }
+}
+
+docker info *> $null
+if ($LASTEXITCODE -ne 0) { throw "Docker Desktop is not running." }
+
+$secretFile = "infra\k8s\secret.yaml"
+if (-not (Test-Path $secretFile)) {
+    Copy-Item "infra\k8s\02-secret.example.yaml" $secretFile
+    throw "Created $secretFile. Edit it (replace CHANGE_ME), then run this script again."
+}
+if ((Get-Content $secretFile -Raw) -match "CHANGE_ME") {
+    throw "Replace CHANGE_ME values in $secretFile first."
+}
+
+$clusters = & kind get clusters
+if ($clusters -notcontains $cluster) {
+    & kind create cluster --name $cluster
+}
+& kubectl config use-context "kind-$cluster" | Out-Null
+
+Write-Host "Applying namespace and secret..."
+& kubectl apply -f "infra\k8s\00-namespace.yaml"
+& kubectl apply -f $secretFile
+
+Write-Host "Building images..."
+& docker build -f "backend\Dockerfile" -t "pulseai-backend:local" .
+if ($LASTEXITCODE -ne 0) { throw "Backend image build failed." }
+& docker build -f "frontend\Dockerfile" -t "pulseai-frontend:local" .
+if ($LASTEXITCODE -ne 0) { throw "Frontend image build failed." }
+
+Write-Host "Loading images into kind..."
+& kind load docker-image "pulseai-backend:local" --name $cluster
+& kind load docker-image "pulseai-frontend:local" --name $cluster
+
+Write-Host "Applying manifests..."
+& kubectl apply -k "infra\k8s"
+
+Write-Host "Waiting for rollouts..."
+& kubectl -n $cluster rollout status statefulset/postgres --timeout=180s
+& kubectl -n $cluster wait --for=condition=complete job/pulseai-migrate --timeout=180s
+& kubectl -n $cluster rollout status deployment/backend --timeout=180s
+& kubectl -n $cluster rollout status deployment/worker --timeout=180s
+& kubectl -n $cluster rollout status deployment/model-service --timeout=180s
+& kubectl -n $cluster rollout status deployment/frontend --timeout=180s
+
+Write-Host @"
+
+Ready.
+Frontend: http://127.0.0.1:30080
+Start the API port-forward in another terminal:
+  kubectl -n $cluster port-forward svc/backend 8000:8000
+"@

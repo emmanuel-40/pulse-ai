@@ -48,7 +48,7 @@ Key idea: **you almost never create a bare Pod**. You create a Deployment/Statef
 
 ## 3. Bring up the cluster and app
 
-Run all commands from the **repo root** (`...\pulseai`).
+Run all commands from the **repo root** (`...\pulseai`). There is also a script that does steps 1–7 for you: `powershell -File infra\k8s\setup.ps1` (and `teardown.ps1` to delete the cluster). If the script fails, follow the manual steps below to see what each command does.
 
 ```powershell
 # 1) Create a local cluster
