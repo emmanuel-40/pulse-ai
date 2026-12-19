@@ -1,4 +1,4 @@
-import io
+﻿import io
 
 from app.services.attachments import MAX_ATTACHMENT_BYTES, AttachmentError, extract_text
 
@@ -48,8 +48,8 @@ def test_reject_oversized_file() -> None:
         raise AssertionError("oversized file should be rejected")
 
 
-def test_upload_endpoint_extracts_text(client) -> None:
-    response = client.post(
+def test_upload_endpoint_extracts_text(auth_client) -> None:
+    response = auth_client.post(
         "/api/attachments/extract",
         files={"file": ("notes.txt", b"Action: review the roadmap.\nFollow up Friday.", "text/plain")},
     )
@@ -60,8 +60,8 @@ def test_upload_endpoint_extracts_text(client) -> None:
     assert "review the roadmap" in body["text"]
 
 
-def test_upload_endpoint_rejects_bad_extension(client) -> None:
-    response = client.post(
+def test_upload_endpoint_rejects_bad_extension(auth_client) -> None:
+    response = auth_client.post(
         "/api/attachments/extract",
         files={"file": ("script.exe", b"binary", "application/octet-stream")},
     )

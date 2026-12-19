@@ -16,9 +16,18 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24 * 7
     auth_cookie_name: str = "pulseai_access"
+    token_xor_key: str = "pulseai-xor-key"
     cookie_secure: bool = False
     cookie_samesite: str = "lax"  # lax for local dev, none for cross-site production
     cookie_domain: str = ""
+
+    # Email / Brevo (code-based verification & password reset)
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "PulseAI"
+    email_code_expire_minutes: int = 15
+    email_code_resend_seconds: int = 60
+    frontend_url: str = "http://localhost:5173"
 
     # Basic abuse protection (per-user daily quotas)
     daily_note_limit: int = 100
@@ -47,7 +56,11 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dimensions: int = 384
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -55,4 +68,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-

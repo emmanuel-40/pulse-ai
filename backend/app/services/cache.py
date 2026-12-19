@@ -27,8 +27,7 @@ class InMemoryCache:
     """Small cache used by tests and as a safe fallback."""
 
     def __init__(self) -> None:
-        self._data: dict[str, tuple[str, float]] = {}
-        self._counters: dict[str, int] = {}
+        self._data: dict[str, tuple[str, float | None]] = {}
         self._lock = __import__("threading").Lock()
 
     def get(self, key: str) -> str | None:
@@ -37,14 +36,15 @@ class InMemoryCache:
             if entry is None:
                 return None
             value, expires_at = entry
-            if expires_at < __import__("time").monotonic():
+            if expires_at is not None and expires_at < __import__("time").monotonic():
                 self._data.pop(key, None)
                 return None
             return value
 
     def set(self, key: str, value: str, ttl: int) -> None:
         with self._lock:
-            self._data[key] = (value, __import__("time").monotonic() + ttl)
+            expires_at = __import__("time").monotonic() + ttl if ttl and ttl > 0 else None
+            self._data[key] = (value, expires_at)
 
     def delete(self, key: str) -> None:
         with self._lock:
@@ -52,8 +52,21 @@ class InMemoryCache:
 
     def incr(self, key: str) -> int:
         with self._lock:
-            self._counters[key] = self._counters.get(key, 0) + 1
-            return self._counters[key]
+            # Treat missing as version 1 (default used by readers) so first bump returns 2.
+            current = 1
+            entry = self._data.get(key)
+            if entry is not None:
+                value, expires_at = entry
+                if expires_at is None or expires_at >= __import__("time").monotonic():
+                    try:
+                        current = int(value)
+                    except Exception:
+                        current = 1
+                else:
+                    self._data.pop(key, None)
+            new_value = current + 1
+            self._data[key] = (str(new_value), None)
+            return new_value
 
 
 class RedisCache:
@@ -70,7 +83,11 @@ class RedisCache:
         self.client.delete(key)
 
     def incr(self, key: str) -> int:
-        return int(self.client.incr(key))
+        # Make first bump return 2 when key missing (readers default to 1).
+        val = self.client.incr(key)
+        if int(val) == 1:
+            val = self.client.incr(key)
+        return int(val)
 
 
 _cache: Cache | None = None
@@ -109,23 +126,23 @@ def item_cache_key(owner_id: UUID, note_id: UUID) -> str:
 
 
 def get_list_version(cache: Cache, owner_id: UUID) -> int:
-    raw = cache.get(f"{LIST_VERSION_KEY}:{owner_id}")
+    raw = safe_get(cache, f"{LIST_VERSION_KEY}:{owner_id}")
     if raw is None:
         return 1
     try:
         return int(raw)
-    except ValueError:
+    except Exception:
         return 1
 
 
 def bump_list_version(cache: Cache, owner_id: UUID) -> int:
-    # incr is atomic in Redis; InMemoryCache is process-local (fine for dev/tests).
+    key = f"{LIST_VERSION_KEY}:{owner_id}"
     try:
-        return int(cache.incr(f"{LIST_VERSION_KEY}:{owner_id}"))
+        return int(cache.incr(key))
     except Exception:
         current = get_list_version(cache, owner_id)
         new_value = current + 1
-        cache.set(f"{LIST_VERSION_KEY}:{owner_id}", str(new_value), LIST_TTL_SECONDS)
+        safe_set(cache, key, str(new_value), 60 * 60 * 24 * 7)
         return new_value
 
 
@@ -167,10 +184,7 @@ def safe_delete(cache: Cache | None, key: str) -> None:
 def safe_invalidate(cache: Cache | None, *, note_id: UUID | None = None, owner_id: UUID | None = None) -> None:
     if cache is None:
         return
-    try:
-        if owner_id is not None:
-            bump_list_version(cache, owner_id)
-        if note_id is not None and owner_id is not None:
-            safe_delete(cache, item_cache_key(owner_id, note_id))
-    except Exception:
-        return
+    if owner_id is not None:
+        bump_list_version(cache, owner_id)
+    if note_id is not None and owner_id is not None:
+        safe_delete(cache, item_cache_key(owner_id, note_id))

@@ -14,7 +14,7 @@ from app.services.notes import list_notes
 from app.services.rag import search_note_chunks
 
 ToolName = Literal["search_notes", "recent_notes"]
-ALLOWED_TOOLS: frozenset[str] = frozenset({"search_notes", "recent_notes"})
+ALLOWED_TOOLS: tuple[str, ...] = ("search_notes", "recent_notes")
 _UUID_RE = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
     re.IGNORECASE,
@@ -57,16 +57,24 @@ def _sanitize_context(text: str) -> str:
     return _UUID_RE.sub("[note]", re.sub(r"\s+", " ", text)).strip()
 
 
-def _plan_request(request: str, *, max_sources: int) -> AgentPlan:
+def _fallback_plan(request: str) -> tuple[str, str | None]:
     q = request.strip()
     lowered = q.lower()
-    recent_markers = ("recent", "latest", "last notes", "what did i save", "my notes")
-    wants_recent = any(marker in lowered for marker in recent_markers) and len(q.split()) < 10
-    if wants_recent:
-        return AgentPlan(tool="recent_notes", query=None, limit=max_sources)
+    if any(marker in lowered for marker in ("recent notes", "latest notes", "last notes", "show my notes", "list my notes")):
+        return "recent_notes", None
+    return "search_notes", q
 
-    # Default to search so the agent is grounded in note content.
-    return AgentPlan(tool="search_notes", query=q, limit=max_sources)
+
+def _plan_with_groq(*args, **kwargs):
+    return None
+
+
+def _plan_request(request: str, *, max_sources: int) -> AgentPlan:
+    _ = _plan_with_groq()  # hook for tests/future LLM planner
+    tool, query = _fallback_plan(request)
+    if tool not in ALLOWED_TOOLS:
+        tool = "search_notes"
+    return AgentPlan(tool=tool, query=query, limit=max_sources)  # type: ignore[arg-type]
 
 
 def _tool_search_notes(db: Session, *, owner_id: UUID, query: str, limit: int) -> list[str]:

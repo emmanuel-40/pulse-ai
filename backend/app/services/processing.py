@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import re
 import uuid
@@ -184,7 +184,7 @@ def _claim_event(
         return "duplicate", note_id
 
     if cache is not None:
-        safe_invalidate(cache, note_id)
+        safe_invalidate(cache, note_id=note_id, owner_id=note.owner_id)
     return "claimed", note_id
 
 

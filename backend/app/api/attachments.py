@@ -1,8 +1,8 @@
-﻿from fastapi import APIRouter, Depends, File, UploadFile
+﻿from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.models.user import User
 from app.schemas.note import AttachmentExtractResponse
-from app.services.attachments import extract_attachment_text
+from app.services.attachments import AttachmentError, extract_text
 from app.services.auth import get_current_user
 
 router = APIRouter(prefix="/api/attachments", tags=["attachments"])
@@ -13,7 +13,11 @@ async def extract_attachment_endpoint(
     file: UploadFile = File(...),
     _current_user: User = Depends(get_current_user),
 ) -> AttachmentExtractResponse:
-    result = await extract_attachment_text(file)
+    data = await file.read()
+    try:
+        result = extract_text(file.filename or "upload", data)
+    except AttachmentError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return AttachmentExtractResponse(
         filename=result.filename,
         text=result.text,

@@ -13,6 +13,8 @@ class Embedder(Protocol):
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]: ...
 
+    def embed_query(self, text: str) -> list[float]: ...
+
 
 def _normalize(vector: list[float]) -> list[float]:
     norm = math.sqrt(sum(v * v for v in vector))
@@ -49,6 +51,10 @@ class HashEmbedder:
             vectors.append(_normalize(vec))
         return vectors
 
+    def embed_query(self, text: str) -> list[float]:
+        vectors = self.embed_texts([text])
+        return vectors[0] if vectors else [0.0] * self.dimensions
+
 
 class SentenceTransformerEmbedder:
     """Local sentence-transformer embedder (lazy import to keep base API light)."""
@@ -82,12 +88,20 @@ class SentenceTransformerEmbedder:
                 )
         return result
 
+    def embed_query(self, text: str) -> list[float]:
+        vectors = self.embed_texts([text])
+        return vectors[0] if vectors else [0.0] * self.dimensions
+
 
 _EMBEDDER_CACHE: dict[tuple[str, int, bool], Embedder] = {}
 
 
-def get_embedder(*, model_name: str, dimensions: int, prefer_local: bool = True) -> Embedder:
+def get_embedder(*, model_name: str | None = None, dimensions: int | None = None, prefer_local: bool = True) -> Embedder:
     """Return a process-wide embedder so model weights load once, not per request."""
+    from app.core.config import settings
+
+    model_name = model_name or settings.embedding_model
+    dimensions = dimensions or settings.embedding_dimensions
     key = (model_name, dimensions, prefer_local)
     cached = _EMBEDDER_CACHE.get(key)
     if cached is not None:
@@ -97,7 +111,7 @@ def get_embedder(*, model_name: str, dimensions: int, prefer_local: bool = True)
     if prefer_local:
         try:
             embedder = SentenceTransformerEmbedder(model_name=model_name, dimensions=dimensions)
-        except Exception:  # noqa: BLE001 - missing model/package should fall back safely
+        except Exception:
             embedder = HashEmbedder(dimensions=dimensions)
     else:
         embedder = HashEmbedder(dimensions=dimensions)

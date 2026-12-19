@@ -54,15 +54,9 @@ def create_note(
         db.add(record)
 
         # Same transaction: note + outbox event are committed together.
-        event = enqueue_note_created(db, note)
-
+        enqueue_note_created(db, note)
         db.commit()
         db.refresh(note)
-        safe_invalidate(cache, note_id=note.id, owner_id=owner_id)
-
-        # TODO(event-bus): publish event.id/note.id to Kafka/Redpanda in Milestone 2.
-        _ = event.id
-        return note
     except IntegrityError:
         db.rollback()
         existing = db.scalar(
@@ -78,6 +72,14 @@ def create_note(
 
         return get_note(db, existing.note_id, owner_id=owner_id)
 
+    # Best-effort chunk indexing after commit so it never breaks note creation/idempotency.
+    try:
+        sync_note_chunks(db, note)
+        db.commit()
+    except Exception:
+        db.rollback()
+    safe_invalidate(cache, note_id=note.id, owner_id=owner_id)
+    return note
 
 def list_notes(
     db: Session,
@@ -176,8 +178,11 @@ def mark_note_completed(
         db.commit()
         db.refresh(note)
         # Keep RAG chunks in sync for completed notes.
-        sync_note_chunks(db, note)
-        db.commit()
+        try:
+            sync_note_chunks(db, note)
+            db.commit()
+        except Exception:
+            db.rollback()
     safe_invalidate(cache, note_id=note.id, owner_id=note.owner_id)
     return note
 

@@ -2,6 +2,7 @@
 from typing import Any
 from uuid import UUID
 
+import base64
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, Response, status
@@ -13,6 +14,30 @@ from app.db.session import get_db
 from app.models.user import User
 
 ALGORITHM = settings.jwt_algorithm
+
+
+def _xor_bytes(data: bytes, key: bytes) -> bytes:
+    if not key:
+        return data
+    return bytes(b ^ key[i % len(key)] for i, b in enumerate(data))
+
+
+def _obfuscate_token(token: str) -> str:
+    """Lightweight XOR obfuscation before storing in cookie (defense-in-depth, not encryption)."""
+    raw = token.encode("utf-8")
+    key = settings.token_xor_key.encode("utf-8")
+    masked = _xor_bytes(raw, key)
+    return base64.urlsafe_b64encode(masked).decode("ascii")
+
+
+def _deobfuscate_token(value: str) -> str:
+    key = settings.token_xor_key.encode("utf-8")
+    try:
+        raw = base64.urlsafe_b64decode(value.encode("ascii"))
+        return _xor_bytes(raw, key).decode("utf-8")
+    except Exception:
+        # Backward-safe: allow plain JWT if cookie wasn't obfuscated.
+        return value
 
 
 def hash_password(password: str) -> str:
@@ -48,7 +73,7 @@ def decode_access_token(token: str) -> UUID:
 def set_auth_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=settings.auth_cookie_name,
-        value=token,
+        value=_obfuscate_token(token),
         max_age=settings.access_token_expire_minutes * 60,
         httponly=True,
         secure=settings.cookie_secure,
@@ -73,6 +98,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     token = request.cookies.get(settings.auth_cookie_name)
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    token = _deobfuscate_token(token)
     user_id = decode_access_token(token)
     user = db.scalar(select(User).where(User.id == user_id))
     if user is None:

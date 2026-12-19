@@ -44,10 +44,7 @@ class ReindexResult:
 
 
 def chunk_text(text: str, *, max_chars: int = 500, overlap: int = 80) -> list[Chunk]:
-    """Split text into small overlapping chunks for retrieval.
-
-    Deterministic and cheap (no ML dependency). Embeddings can be attached later.
-    """
+    """Split text into small overlapping chunks for retrieval."""
     cleaned = re.sub(r"\s+", " ", text).strip()
     if not cleaned:
         return []
@@ -60,7 +57,6 @@ def chunk_text(text: str, *, max_chars: int = 500, overlap: int = 80) -> list[Ch
     index = 0
     while start < len(cleaned):
         end = min(len(cleaned), start + max_chars)
-        # Prefer breaking on a boundary near the end.
         if end < len(cleaned):
             boundary = max(cleaned.rfind(". ", start, end), cleaned.rfind(" ", start, end))
             if boundary > start + 120:
@@ -86,19 +82,26 @@ def _lexical_score(query: str, content: str) -> float:
 
 def sync_note_chunks(db: Session, note: Note, *, embedder: Embedder | None = None) -> int:
     """Rebuild stored chunks for a note (idempotent)."""
-    db.execute(delete(NoteChunk).where(NoteChunk.note_id == note.id))
     chunks = chunk_text(note.content)
     vectors = _embed_texts([c.content for c in chunks], embedder=embedder)
-    for chunk, vector in zip(chunks, vectors, strict=False):
-        db.add(
-            NoteChunk(
-                note_id=note.id,
-                chunk_index=chunk.index,
-                content=chunk.content,
-                embedding=vector,
-            )
-        )
-    return len(chunks)
+
+    try:
+        with db.begin_nested():
+            db.execute(delete(NoteChunk).where(NoteChunk.note_id == note.id))
+            for chunk, vector in zip(chunks, vectors, strict=False):
+                db.add(NoteChunk(note_id=note.id, chunk_index=chunk.index, content=chunk.content, embedding=vector))
+            db.flush()
+        return len(chunks)
+    except Exception:
+        try:
+            with db.begin_nested():
+                db.execute(delete(NoteChunk).where(NoteChunk.note_id == note.id))
+                for chunk in chunks:
+                    db.add(NoteChunk(note_id=note.id, chunk_index=chunk.index, content=chunk.content, embedding=None))
+                db.flush()
+            return len(chunks)
+        except Exception:
+            return 0
 
 
 def reindex_note_chunks(
@@ -109,7 +112,6 @@ def reindex_note_chunks(
     force: bool = False,
     embedder: Embedder | None = None,
 ) -> ReindexResult:
-    """Backfill chunks for existing notes (and optionally recompute embeddings)."""
     stmt = select(Note).order_by(Note.created_at.desc()).limit(max(1, min(limit, 1000)))
     if owner_id is not None:
         stmt = stmt.where(Note.owner_id == owner_id)
@@ -119,11 +121,15 @@ def reindex_note_chunks(
 
     for note in notes:
         existing = db.scalar(select(NoteChunk.id).where(NoteChunk.note_id == note.id).limit(1))
-        has_embedding = db.scalar(
-            select(NoteChunk.id)
-            .where(NoteChunk.note_id == note.id, NoteChunk.embedding.is_not(None))
-            .limit(1)
-        )
+        has_embedding = None
+        try:
+            has_embedding = db.scalar(
+                select(NoteChunk.id)
+                .where(NoteChunk.note_id == note.id, NoteChunk.embedding.is_not(None))
+                .limit(1)
+            )
+        except Exception:
+            has_embedding = None
         needs_embedding_backfill = settings.rag_enabled and has_embedding is None
         if existing is not None and not force and not needs_embedding_backfill:
             continue
@@ -147,6 +153,7 @@ def search_note_chunks(
     *,
     owner_id: UUID,
     limit: int = 5,
+    note_id: UUID | None = None,
     embedder: Embedder | None = None,
 ) -> list[ChunkMatch]:
     q = query.strip()
@@ -156,43 +163,55 @@ def search_note_chunks(
     # Semantic path (pgvector) when embeddings exist.
     if settings.rag_enabled:
         active = embedder or get_embedder()
-        query_vector = active.embed_query(q)
+        try:
+            query_vector = active.embed_query(q)
+        except Exception:
+            query_vector = None
         if query_vector:
-            distance = NoteChunk.embedding.cosine_distance(query_vector)
-            rows = db.execute(
-                select(NoteChunk, distance.label("distance"))
-                .join(Note, Note.id == NoteChunk.note_id)
-                .where(
-                    Note.owner_id == owner_id,
-                    NoteChunk.embedding.is_not(None),
-                )
-                .order_by(distance.asc(), NoteChunk.created_at.desc())
-                .limit(max(1, min(limit, 20)))
-            ).all()
-            vector_matches = [
-                ChunkMatch(
-                    note_id=chunk.note_id,
-                    chunk_index=chunk.chunk_index,
-                    content=chunk.content,
-                    score=round(max(0.0, 1.0 - float(dist)), 4),
-                )
-                for chunk, dist in rows
-            ]
-            if vector_matches:
-                return vector_matches
-            # Fall back to lexical search when embeddings/chunks are not present yet.
+            try:
+                distance = NoteChunk.embedding.cosine_distance(query_vector)
+                filters = [Note.owner_id == owner_id, NoteChunk.embedding.is_not(None)]
+                if note_id is not None:
+                    filters.append(Note.id == note_id)
+                rows = db.execute(
+                    select(NoteChunk, distance.label("distance"))
+                    .join(Note, Note.id == NoteChunk.note_id)
+                    .where(*filters)
+                    .order_by(distance.asc(), NoteChunk.created_at.desc())
+                    .limit(max(1, min(limit, 20)))
+                ).all()
+                vector_matches = [
+                    ChunkMatch(
+                        note_id=chunk.note_id,
+                        chunk_index=chunk.chunk_index,
+                        content=chunk.content,
+                        score=round(max(0.0, 1.0 - float(dist)), 4),
+                    )
+                    for chunk, dist in rows
+                ]
+                if vector_matches:
+                    return vector_matches
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
 
-    like = f"%{q.lower()}%"
+    # Lexical fallback: match any meaningful token (natural-language friendly).
+    tokens = [t for t in re.findall(r"[a-zA-Z0-9']+", q.lower()) if len(t) > 2]
+    like_terms = tokens[:8] or [q.lower()]
+    conditions = []
+    for term in like_terms:
+        like = f"%{term}%"
+        conditions.extend([NoteChunk.content.ilike(like), Note.content.ilike(like)])
+
+    filters = [Note.owner_id == owner_id, or_(*conditions)]
+    if note_id is not None:
+        filters.append(Note.id == note_id)
     stmt = (
         select(NoteChunk)
         .join(Note, Note.id == NoteChunk.note_id)
-        .where(
-            Note.owner_id == owner_id,
-            or_(
-                NoteChunk.content.ilike(like),
-                Note.content.ilike(like),
-            ),
-        )
+        .where(*filters)
         .order_by(NoteChunk.created_at.desc())
         .limit(200)
     )

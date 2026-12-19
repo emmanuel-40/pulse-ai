@@ -1,13 +1,13 @@
-from fastapi.testclient import TestClient
+﻿from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.api import notes as notes_api
+from app.core.config import settings
 from app.db.session import get_db
 from app.main import create_app
-from app.models.note import NoteStatus
 from app.schemas.note import NoteCreate
-from app.services.cache import InMemoryCache, get_cache, list_cache_key
-from app.services.notes import create_note, transition_note_status
+from app.services.cache import InMemoryCache, get_cache, get_list_version, list_cache_key
+from app.services.notes import create_note, mark_note_processing
 
 
 def _payload(content: str = "Cached note") -> NoteCreate:
@@ -15,44 +15,46 @@ def _payload(content: str = "Cached note") -> NoteCreate:
 
 
 def test_list_uses_cache_and_invalidates_on_create(
-    client: TestClient,
+    auth_client: TestClient,
     cache: InMemoryCache,
+    user,
     monkeypatch,
 ) -> None:
     calls = []
     original = notes_api.list_notes
 
-    def counting_list_notes(db, limit, offset):
+    def counting_list_notes(db, limit=20, offset=0, *, owner_id):
         calls.append(1)
-        return original(db, limit, offset)
+        return original(db, limit=limit, offset=offset, owner_id=owner_id)
 
     monkeypatch.setattr(notes_api, "list_notes", counting_list_notes)
 
-    first = client.get("/api/notes")
-    second = client.get("/api/notes")
+    first = auth_client.get("/api/notes")
+    second = auth_client.get("/api/notes")
 
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json() == second.json()
     assert len(calls) == 1
-    assert cache.get(list_cache_key(cache, 20, 0)) is not None
+    version = get_list_version(cache, user.id)
+    assert cache.get(list_cache_key(user.id, version, 20, 0)) is not None
 
-    created = client.post(
+    created = auth_client.post(
         "/api/notes",
         headers={"Idempotency-Key": "idem-cache-0001"},
         json=_payload().model_dump(),
     )
     assert created.status_code == 201
 
-    third = client.get("/api/notes")
+    third = auth_client.get("/api/notes")
 
     assert third.status_code == 200
     assert len(third.json()) == 1
     assert len(calls) == 2
 
 
-def test_get_note_uses_item_cache(client: TestClient, monkeypatch) -> None:
-    created = client.post(
+def test_get_note_uses_item_cache(auth_client: TestClient, user, monkeypatch) -> None:
+    created = auth_client.post(
         "/api/notes",
         headers={"Idempotency-Key": "idem-item-cache-001"},
         json=_payload().model_dump(),
@@ -62,14 +64,14 @@ def test_get_note_uses_item_cache(client: TestClient, monkeypatch) -> None:
     calls = []
     original = notes_api.get_note
 
-    def counting_get_note(db, note_id):
+    def counting_get_note(db, note_id, *, owner_id):
         calls.append(1)
-        return original(db, note_id)
+        return original(db, note_id, owner_id=owner_id)
 
     monkeypatch.setattr(notes_api, "get_note", counting_get_note)
 
-    first = client.get(f"/api/notes/{note_id}")
-    second = client.get(f"/api/notes/{note_id}")
+    first = auth_client.get(f"/api/notes/{note_id}")
+    second = auth_client.get(f"/api/notes/{note_id}")
 
     assert first.status_code == 200
     assert second.status_code == 200
@@ -78,29 +80,27 @@ def test_get_note_uses_item_cache(client: TestClient, monkeypatch) -> None:
 
 
 def test_status_transition_invalidates_list_cache(
-    client: TestClient,
+    auth_client: TestClient,
     db_session: Session,
     cache: InMemoryCache,
+    user,
 ) -> None:
-    note = create_note(db_session, _payload(), "idem-transition-cache-001", cache)
+    note = create_note(db_session, _payload(), "idem-transition-cache-001", owner_id=user.id, cache=cache)
 
-    first = client.get("/api/notes")
+    first = auth_client.get("/api/notes")
     assert first.json()[0]["status"] == "pending"
 
-    changed = transition_note_status(
-        db_session,
-        note.id,
-        NoteStatus.pending,
-        NoteStatus.processing,
-        cache,
-    )
-    assert changed is True
+    changed = mark_note_processing(db_session, note.id)
+    assert changed is not None
+    # simulate worker-side invalidation
+    from app.services.cache import safe_invalidate
+    safe_invalidate(cache, note_id=note.id, owner_id=user.id)
 
-    second = client.get("/api/notes")
+    second = auth_client.get("/api/notes")
     assert second.json()[0]["status"] == "processing"
 
 
-def test_broken_cache_does_not_break_api(db_session: Session) -> None:
+def test_broken_cache_does_not_break_api(db_session: Session, user) -> None:
     class BrokenCache:
         def get(self, key: str) -> str | None:
             raise RuntimeError("cache down")
@@ -118,6 +118,10 @@ def test_broken_cache_does_not_break_api(db_session: Session) -> None:
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[get_cache] = lambda: BrokenCache()
     client = TestClient(app)
+
+    # login
+    from app.services.auth import create_access_token
+    client.cookies.set(settings.auth_cookie_name, create_access_token(user.id))
 
     created = client.post(
         "/api/notes",

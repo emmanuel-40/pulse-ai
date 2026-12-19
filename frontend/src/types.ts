@@ -7,6 +7,17 @@ export const healthSchema = z.object({
 });
 export type Health = z.infer<typeof healthSchema>;
 
+export const authUserSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  created_at: z.string(),
+  is_email_verified: z.boolean().optional().default(true),
+});
+export type AuthUser = z.infer<typeof authUserSchema>;
+
+export const messageSchema = z.object({ message: z.string() });
+export type MessageOut = z.infer<typeof messageSchema>;
+
 export const noteStatusSchema = z.enum(["pending", "processing", "completed", "failed"]);
 export type NoteStatus = z.infer<typeof noteStatusSchema>;
 

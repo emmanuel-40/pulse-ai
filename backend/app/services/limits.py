@@ -22,18 +22,24 @@ def _usage_key(user_id: UUID, action: str) -> str:
 
 
 def enforce_daily_limit(cache, *, user_id: UUID, action: str, limit: int) -> None:
-    key = _usage_key(user_id, action)
-    count = cache.incr(key)
-    # If this is a new counter, expire after 24h.
-    if count == 1:
-        try:
-            client = getattr(cache, "client", None)
-            if client is not None:
-                client.expire(key, _seconds_until_utc_midnight())
-        except Exception:
-            pass
-    if count > limit:
-        raise DailyLimitExceeded(action, limit)
+    try:
+        key = _usage_key(user_id, action)
+        count = cache.incr(key)
+        # If this is a new counter, expire after 24h.
+        if count == 1:
+            try:
+                client = getattr(cache, "client", None)
+                if client is not None:
+                    client.expire(key, _seconds_until_utc_midnight())
+            except Exception:
+                pass
+        if count > limit:
+            raise DailyLimitExceeded(action, limit)
+    except DailyLimitExceeded:
+        raise
+    except Exception:
+        # Cache/Redis issues should not take the API down.
+        return
 
 
 def raise_limit_http(exc: DailyLimitExceeded) -> None:
