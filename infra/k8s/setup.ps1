@@ -90,8 +90,9 @@ catch {
 
 Write-Host @"
 
-Ready.
-Frontend: http://127.0.0.1:30080
-Start the API port-forward in another terminal:
+Ready. In two other terminals, start:
   kubectl -n $cluster port-forward svc/backend 8000:8000
+  kubectl -n $cluster port-forward svc/frontend 30080:80
+
+Then open http://127.0.0.1:30080 (API: http://127.0.0.1:8000/healthz).
 "@

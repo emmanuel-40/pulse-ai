@@ -110,11 +110,14 @@ kubectl -n pulseai get pvc
 # API (browser and curl use this)
 kubectl -n pulseai port-forward svc/backend 8000:8000
 
+# Frontend (NodePort 30080 may not be reachable from Windows Docker Desktop)
+kubectl -n pulseai port-forward svc/frontend 30080:80
+
 # Optional model service
 kubectl -n pulseai port-forward svc/model-service 8001:8001
 ```
 
-- Frontend: <http://127.0.0.1:30080> (kind NodePort)
+- Frontend: <http://127.0.0.1:30080>
 - API health: <http://127.0.0.1:8000/healthz>
 - API readiness: <http://127.0.0.1:8000/readyz>
 

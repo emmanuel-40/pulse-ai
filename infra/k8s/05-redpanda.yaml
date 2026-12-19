@@ -17,7 +17,9 @@ spec:
       containers:
         - name: redpanda
           image: redpandadata/redpanda:v24.2.7
-          command:
+          # Redpanda image has ENTRYPOINT /entrypoint.sh (which wraps rpk).
+          # In Kubernetes, `args` overrides Docker CMD; `command` would replace ENTRYPOINT.
+          args:
             - redpanda
             - start
             - --overprovisioned
@@ -29,7 +31,6 @@ spec:
             - 0M
             - --node-id
             - "0"
-            - --check=false
             - --kafka-addr
             - PLAINTEXT://0.0.0.0:9092
             - --advertise-kafka-addr
