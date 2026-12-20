@@ -5,18 +5,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.core.config import settings  # noqa: E402
-from app.db.session import SessionLocal  # noqa: E402
-from app.services.broker import build_broker  # noqa: E402
-from app.services.cache import get_cache  # noqa: E402
-from app.services.outbox import publish_pending  # noqa: E402
-from app.services.processing import process_event  # noqa: E402
-from app.services.rag_jobs import process_pending_reindex  # noqa: E402
+from app.core.config import settings
+from app.db.session import SessionLocal
+from app.services.broker import build_broker
+from app.services.cache import get_cache
+from app.services.outbox import publish_pending
+from app.services.processing import process_event, recover_stuck_notes
+from app.services.rag_jobs import process_pending_reindex
 
 
 def run_once(broker, cache) -> tuple[int, list[str]]:
     db = SessionLocal()
     try:
+        recovered = recover_stuck_notes(db, cache)
         _, rag_results = process_pending_reindex(db)
         published = publish_pending(db, broker)
         messages = broker.consume(
@@ -27,6 +28,8 @@ def run_once(broker, cache) -> tuple[int, list[str]]:
         )
 
         results: list[str] = list(rag_results)
+        if recovered:
+            results.append(f"recovered={recovered}")
         for message in messages:
             result = process_event(db, message, broker, cache)
             broker.ack(message)

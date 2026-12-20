@@ -1,5 +1,92 @@
-﻿from app.core.config import settings
+﻿from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select, update
+
+from app.core.config import settings
+from app.models.note import Note, NoteStatus
+from app.models.note_analysis import NoteAnalysis
+from app.models.outbox import OutboxEvent, OutboxStatus
+from app.services.broker import BrokerMessage
 from app.services.notes import mark_note_completed, mark_note_processing
+from app.services.outbox import enqueue_note_created
+from app.services.processing import process_event, recover_stuck_notes
+
+
+def _make_note(db_session, user, *, status=NoteStatus.pending, with_analysis=False):
+    note = Note(
+        owner_id=user.id,
+        title="test",
+        content="process me",
+        source_type="text",
+        status=status,
+    )
+    db_session.add(note)
+    db_session.flush()
+    if with_analysis:
+        db_session.add(
+            NoteAnalysis(
+                note_id=note.id,
+                summary="summary",
+                action_items=[],
+                keywords=[],
+                category="general",
+                model_version="test",
+            )
+        )
+    db_session.commit()
+    db_session.refresh(note)
+    return note
+
+
+def _stale(db_session, note_id):
+    old = datetime.now(timezone.utc) - timedelta(minutes=10)
+    db_session.execute(update(Note).where(Note.id == note_id).values(updated_at=old))
+    db_session.commit()
+
+
+def test_process_event_completes_note(db_session, user, broker, cache, monkeypatch):
+    monkeypatch.setattr("app.services.processing.analyze_note", lambda payload: None)
+    note = _make_note(db_session, user)
+    event_id = enqueue_note_created(db_session, note)
+    db_session.commit()
+    message = BrokerMessage(
+        topic=settings.kafka_notes_topic,
+        partition=0,
+        offset=1,
+        value={
+            "event_id": str(event_id),
+            "event_type": "note.created",
+            "note_id": str(note.id),
+        },
+        key=str(note.id),
+    )
+
+    assert process_event(db_session, message, broker, cache) == "processed"
+    assert db_session.get(Note, note.id).status == NoteStatus.completed
+    assert db_session.get(NoteAnalysis, note.id) is not None
+
+
+def test_recover_stuck_notes_completes_note_with_analysis(db_session, user, cache):
+    note = _make_note(db_session, user, status=NoteStatus.processing, with_analysis=True)
+    _stale(db_session, note.id)
+
+    assert recover_stuck_notes(db_session, cache, stale_after_seconds=60) == 1
+    assert db_session.get(Note, note.id).status == NoteStatus.completed
+
+
+def test_recover_stuck_notes_requeues_note_without_analysis(db_session, user, cache):
+    note = _make_note(db_session, user, status=NoteStatus.processing)
+    _stale(db_session, note.id)
+
+    assert recover_stuck_notes(db_session, cache, stale_after_seconds=60) == 1
+    assert db_session.get(Note, note.id).status == NoteStatus.pending
+    events = db_session.scalars(
+        select(OutboxEvent).where(OutboxEvent.aggregate_id == note.id)
+    ).all()
+    assert len(events) == 1
+    assert events[0].status == OutboxStatus.pending
+
+
 
 
 def test_publish_and_worker_processes_note(client, db_session, broker, user):

@@ -22,7 +22,7 @@ The UI shows product information only (no internal IDs/queue/provider internals)
 - **Notes API:** create/list/get/delete notes; idempotent create (`Idempotency-Key`).
 - **Attachments:** `POST /api/attachments/extract` extracts text from TXT/MD/CSV/JSON/log/PDF/DOCX (max 5 MB) into editable note text.
 - **Voice notes:** `POST /api/notes/transcribe` transcribes uploaded/recorded audio via Groq Whisper; transcript is editable before saving. Audio is not stored.
-- **Async pipeline:** transactional outbox + worker, retries/backoff, dedupe/atomic claim, DLQ handling.
+- **Async pipeline:** transactional outbox + worker, retries/backoff, dedupe/atomic claim, DLQ handling, and automatic recovery of notes left in `processing` after a worker crash or failed status update.
 - **RAG/Ask:** pgvector chunk storage + semantic/lexical retrieval, grounded Q&A (`/api/rag/search`, `/api/rag/ask`) with Groq when configured and retrieval fallback otherwise.
 - **Agent:** LangGraph `plan -> tool -> answer -> guardrail` with allowlisted tools (`search_notes`, `recent_notes`).
 - **Frontend:** React + TypeScript + Vite + Tailwind + TanStack Query + Zod.

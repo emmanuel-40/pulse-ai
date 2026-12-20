@@ -2,9 +2,9 @@
 
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,7 @@ from app.models.processed_event import ProcessedEvent
 from app.services.broker import Broker, BrokerMessage
 from app.services.cache import Cache, safe_invalidate
 from app.services.model_client import analyze_note
-from app.services.notes import transition_note_status
+from app.services.outbox import enqueue_note_created
 
 MODEL_VERSION = "local-rules-v1"
 
@@ -145,6 +145,28 @@ def _publish_dlq(broker: Broker, message: BrokerMessage, error: str) -> bool:
         return False
 
 
+def _set_note_status(
+    db: Session,
+    note_id: uuid.UUID,
+    from_status: NoteStatus,
+    to_status: NoteStatus,
+    cache: Cache | None,
+    owner_id: uuid.UUID | None = None,
+) -> bool:
+    """Atomically move a note between statuses and invalidate its caches."""
+    result = db.execute(
+        update(Note)
+        .where(Note.id == note_id, Note.status == from_status)
+        .values(status=to_status, updated_at=datetime.now(timezone.utc))
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        return False
+    db.commit()
+    safe_invalidate(cache, note_id=note_id, owner_id=owner_id)
+    return True
+
+
 def _claim_event(
     db: Session,
     message: BrokerMessage,
@@ -202,10 +224,12 @@ def process_event(
             _publish_dlq(broker, message, f"Event could not be claimed: {outcome}")
         return outcome
 
+    owner_id: uuid.UUID | None = None
     try:
         note = db.get(Note, note_id)
         if note is None:
             raise RuntimeError("Note disappeared after claim")
+        owner_id = note.owner_id
 
         analysis = analyze_content(note)
         db.merge(
@@ -220,12 +244,13 @@ def process_event(
         )
         db.commit()
 
-        changed = transition_note_status(
+        changed = _set_note_status(
             db,
             note_id,
             NoteStatus.processing,
             NoteStatus.completed,
             cache,
+            owner_id,
         )
         if not changed:
             _publish_dlq(broker, message, "Note was no longer processing")
@@ -234,14 +259,58 @@ def process_event(
     except Exception as exc:  # noqa: BLE001 - processing failures go to the DLQ
         db.rollback()
         try:
-            transition_note_status(
+            _set_note_status(
                 db,
                 note_id,
                 NoteStatus.processing,
                 NoteStatus.failed,
                 cache,
+                owner_id,
             )
         except Exception:  # noqa: BLE001 - best effort failure transition
             db.rollback()
         _publish_dlq(broker, message, str(exc))
         return "failed"
+
+
+def recover_stuck_notes(
+    db: Session,
+    cache: Cache | None = None,
+    *,
+    stale_after_seconds: int = 120,
+) -> int:
+    """Requeue notes left in `processing` after a crash or failed status update.
+
+    Notes that already have an analysis are simply completed. Notes without one
+    are returned to `pending` with a fresh outbox event so they are processed
+    again with a new event id.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=max(30, stale_after_seconds))
+    stuck = db.scalars(
+        select(Note).where(
+            Note.status == NoteStatus.processing,
+            Note.updated_at <= cutoff,
+        )
+    ).all()
+
+    recovered = 0
+    for note in stuck:
+        has_analysis = db.scalar(
+            select(NoteAnalysis.note_id).where(NoteAnalysis.note_id == note.id)
+        ) is not None
+        if has_analysis:
+            if _set_note_status(
+                db, note.id, NoteStatus.processing, NoteStatus.completed, cache, note.owner_id
+            ):
+                recovered += 1
+            continue
+
+        if not _set_note_status(
+            db, note.id, NoteStatus.processing, NoteStatus.pending, cache, note.owner_id
+        ):
+            continue
+        enqueue_note_created(db, note)
+        db.commit()
+        recovered += 1
+
+    return recovered
