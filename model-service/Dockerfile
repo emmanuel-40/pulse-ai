@@ -3,7 +3,8 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/model-service \
-    HF_HOME=/root/.cache/huggingface
+    HF_HOME=/root/.cache/huggingface \
+    HF_HUB_DOWNLOAD_TIMEOUT=60
 
 WORKDIR /app
 
@@ -12,8 +13,10 @@ COPY model-service/requirements-hf.txt ./model-service/requirements-hf.txt
 COPY ml/requirements.txt ./ml/requirements.txt
 
 # CPU-only torch keeps the image far smaller than the default CUDA wheel set.
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir \
+# Retry because the PyTorch CDN can time out on slower connections.
+RUN pip install --no-cache-dir --timeout 120 --retries 10 torch --index-url https://download.pytorch.org/whl/cpu \
+    || pip install --no-cache-dir --timeout 120 --retries 10 torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir --timeout 120 --retries 10 \
         -r model-service/requirements.txt \
         -r model-service/requirements-hf.txt \
         -r ml/requirements.txt
