@@ -13,7 +13,9 @@ def analyze_note(payload: dict[str, Any]) -> dict[str, Any] | None:
     url = f"{settings.model_service_url.rstrip('/')}/analyze"
 
     def request() -> dict[str, Any]:
-        response = httpx.post(url, json=payload, timeout=10.0)
+        # Trained summarization/category inference can be slower than a rule-only call.
+        # Keep a generous timeout so a warm model request does not fall back to rules.
+        response = httpx.post(url, json=payload, timeout=60.0)
         response.raise_for_status()
         return response.json()
 
