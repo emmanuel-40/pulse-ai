@@ -24,6 +24,10 @@ data:
   KAFKA_CONSUMER_GROUP: pulseai-worker
 
   MODEL_SERVICE_URL: http://model-service:8001
+  # Use the trained Hugging Face artifacts in the model-service image.
+  # Short notes (<25 words) still use extractive rules on purpose.
+  ANALYZER_ENGINE: hf
+  USE_FINETUNED_SUMMARIZER: "true"
   GROQ_MODEL: openai/gpt-oss-20b
   GROQ_WHISPER_MODEL: whisper-large-v3-turbo
   MAX_AUDIO_UPLOAD_MB: "15"

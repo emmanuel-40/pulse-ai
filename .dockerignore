@@ -15,6 +15,8 @@
 *.db
 *.sqlite3
 data/
-artifacts/
-models/
-ml/
+ml/data/
+ml/training/
+# Keep trained model artifacts (model folders + baseline) for the model-service image,
+# but exclude large training checkpoints.
+ml/artifacts/**/checkpoints/

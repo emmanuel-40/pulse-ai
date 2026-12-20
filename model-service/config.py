@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     use_finetuned_summarizer: bool = True
     finetuned_summarizer_path: str = "../ml/artifacts/summarizer_finetuned/model"
 
+    # Embeddings used by backend RAG via POST /embed.
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_dimensions: int = 384
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 

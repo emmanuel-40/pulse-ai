@@ -1,4 +1,5 @@
-# Optional: install for Hugging Face summarization engine
+# Installed in the dedicated model-service image.
 transformers>=4.44.0
 torch>=2.3.0
 sentencepiece>=0.2.0
+sentence-transformers>=3.0.0

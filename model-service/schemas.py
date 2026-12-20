@@ -14,3 +14,14 @@ class AnalyzeResponse(BaseModel):
     keywords: list[str] = Field(default_factory=list)
     category: str = "general"
     model_version: str
+
+
+class EmbedRequest(BaseModel):
+    texts: list[str] = Field(min_length=1, max_length=256)
+    model: str | None = None
+
+
+class EmbedResponse(BaseModel):
+    vectors: list[list[float]]
+    model: str
+    dimensions: int

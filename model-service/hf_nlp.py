@@ -30,7 +30,7 @@ def get_finetuned_summarizer() -> tuple[Any, Any] | None:
         tokenizer = AutoTokenizer.from_pretrained(str(model_path))
         model = AutoModelForSeq2SeqLM.from_pretrained(str(model_path))
         return tokenizer, model
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None
 
 
@@ -47,7 +47,7 @@ def get_hf_summarizer() -> Any:
             model=settings.hf_summarization_model,
             tokenizer=settings.hf_summarization_model,
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None
 
 
@@ -84,7 +84,7 @@ def summarize_with_finetuned(text: str) -> str | None:
         )
         summary = tokenizer.decode(out[0], skip_special_tokens=True).strip()
         return summary or None
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None
 
 
@@ -116,7 +116,7 @@ def summarize_with_hf(text: str) -> str | None:
             do_sample=False,
             truncation=True,
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None
 
     if not result:

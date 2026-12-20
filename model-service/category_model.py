@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_PATH = ROOT / "ml" / "artifacts" / "category_baseline" / "model.joblib"
 TRANSFORMER_DIR = ROOT / "ml" / "artifacts" / "category_transformer" / "model"
@@ -18,7 +19,7 @@ def get_baseline_model() -> Any:
         import joblib
 
         return joblib.load(BASELINE_PATH)
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional baseline artifact
         return None
 
 
@@ -30,7 +31,7 @@ def get_transformer_classifier() -> Any:
         from transformers import pipeline  # type: ignore
 
         return pipeline("text-classification", model=str(TRANSFORMER_DIR), tokenizer=str(TRANSFORMER_DIR))
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional transformer artifact
         return None
 
 
@@ -49,7 +50,7 @@ def predict_category(text: str) -> tuple[str | None, str | None]:
             if label:
                 return label, f"ft-transformer:{TRANSFORMER_DIR.name}"
         except Exception:
-            pass
+            logger.warning("Transformer category prediction failed", exc_info=True)
 
     baseline = get_baseline_model()
     if baseline is not None:
@@ -58,6 +59,6 @@ def predict_category(text: str) -> tuple[str | None, str | None]:
             if label:
                 return label, "sklearn-baseline:tfidf-logreg"
         except Exception:
-            pass
+            logger.warning("Transformer category prediction failed", exc_info=True)
 
     return None, None

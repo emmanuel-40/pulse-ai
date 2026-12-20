@@ -123,6 +123,20 @@ kubectl -n pulseai port-forward svc/model-service 8001:8001
 
 The frontend image is built with `VITE_API_URL=http://127.0.0.1:8000`, which matches the port-forward. Cookies use `COOKIE_SECURE=false` / `SameSite=lax` because this lab is plain HTTP on localhost. **Production must use HTTPS + secure cookies.**
 
+### Model service (trained HF artifacts)
+
+`model-service` uses its own image (`pulseai-model-service:local`) because it needs CPU PyTorch, `transformers`, `sentence-transformers`, and the trained files under `ml/artifacts/`. `setup.ps1` builds and loads it automatically.
+
+The ConfigMap sets `ANALYZER_ENGINE=hf`, so `/analyze` uses the fine-tuned summarizer and category transformer. Notes under 25 words still use extractive rules on purpose — that is a product decision, not a missing model. `/embed` serves real sentence-transformer vectors to the backend; the backend only falls back to hash vectors if the service is unreachable.
+
+Verify the trained path:
+
+```powershell
+kubectl -n pulseai exec deploy/backend -- python -c "import httpx,json; text='The product team held a long planning meeting about the upcoming launch. We discussed the roadmap, agreed the landing page must ship on Friday, and confirmed the demo needs to be ready before the customer call.'; r=httpx.post('http://model-service:8001/analyze', json={'content':text}, timeout=60); print(json.dumps(r.json(), indent=2))"
+```
+
+You should see `model_version` starting with `ft-sum:t5-small|ft-transformer:model`.
+
 ---
 
 ## 4. Everyday commands you will actually use

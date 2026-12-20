@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpx
+
 
 class Embedder(Protocol):
     model_name: str
@@ -93,6 +95,43 @@ class SentenceTransformerEmbedder:
         return vectors[0] if vectors else [0.0] * self.dimensions
 
 
+class RemoteEmbedder:
+    """Call the model-service `/embed` endpoint; fall back to hashes if it is down."""
+
+    model_name: str
+    dimensions: int
+
+    def __init__(self, *, base_url: str, model_name: str, dimensions: int) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model_name = model_name
+        self.dimensions = dimensions
+        self._fallback = HashEmbedder(dimensions=dimensions)
+
+    def _post(self, texts: list[str]) -> list[list[float]]:
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                response = client.post(
+                    f"{self.base_url}/embed",
+                    json={"texts": texts, "model": self.model_name},
+                )
+                response.raise_for_status()
+                data = response.json()
+            vectors = [[float(value) for value in row] for row in data["vectors"]]
+            if len(vectors) != len(texts) or any(len(row) != self.dimensions for row in vectors):
+                raise ValueError("invalid embedding response")
+            return vectors
+        except Exception:  # noqa: BLE001 - model-service is optional; RAG must keep working
+            return self._fallback.embed_texts(texts)
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        return self._post(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._post([text])[0]
+
+
 _EMBEDDER_CACHE: dict[tuple[str, int, bool], Embedder] = {}
 
 
@@ -110,9 +149,20 @@ def get_embedder(*, model_name: str | None = None, dimensions: int | None = None
     embedder: Embedder
     if prefer_local:
         try:
+            import sentence_transformers  # noqa: F401
+
             embedder = SentenceTransformerEmbedder(model_name=model_name, dimensions=dimensions)
-        except Exception:
-            embedder = HashEmbedder(dimensions=dimensions)
+            embedder._load()  # fail fast here, not on the first request
+        except Exception:  # noqa: BLE001 - try service, then hashes
+            base_url = (settings.model_service_url or "").strip()
+            if base_url:
+                embedder = RemoteEmbedder(
+                    base_url=base_url,
+                    model_name=model_name,
+                    dimensions=dimensions,
+                )
+            else:
+                embedder = HashEmbedder(dimensions=dimensions)
     else:
         embedder = HashEmbedder(dimensions=dimensions)
 
