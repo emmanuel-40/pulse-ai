@@ -67,6 +67,8 @@ Precision asks "of everything predicted as this class, how many were right?" Rec
 
 Saved by `evaluate.py` in `artifacts/evaluation.json` after the 500-note / 120-summary retraining run.
 
+![PulseAI ML evaluation chart](evaluation/metrics-chart.svg)
+
 ### Category (Track A)
 
 | Model | Validation accuracy | Validation macro F1 | Test accuracy | Test macro F1 |

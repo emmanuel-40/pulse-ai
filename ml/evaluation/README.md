@@ -1,8 +1,10 @@
 # Evaluation
 
-This folder is intentionally lightweight.
+This folder holds evaluation outputs that are easy to view.
 
-- **Script:** `../evaluate.py` (run from repo root: `..\\backend\\.venv\\Scripts\\python.exe ml\\evaluate.py --url http://127.0.0.1:8001`)
+- **Chart:** `metrics-chart.svg` (generated from `../artifacts/evaluation.json`).
+- **Script:** `../evaluate.py` (kept in `ml/` so existing commands still work). Run from repo root:
+  `..\\backend\\.venv\\Scripts\\python.exe ml\\evaluate.py --url http://127.0.0.1:8001`
 - **What it does:** compares the saved baseline vs the served model on the held-out **validation** and **test** splits, checks for split leakage (exact text overlap), computes category metrics (accuracy, macro F1, confusion matrix) and summary metrics (ROUGE), then writes a report.
 - **Main report:** `../artifacts/evaluation.json`
 - **Per-model training metrics:** `../artifacts/category_baseline/metrics.json`, `../artifacts/category_transformer/metrics.json`, `../artifacts/summarizer_finetuned/metrics.json`
