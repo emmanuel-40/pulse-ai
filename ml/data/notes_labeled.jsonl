@@ -38,6 +38,66 @@
 {"id": "meeting-038", "text": "Technical design meeting for event-driven pipeline.", "label": "meeting"}
 {"id": "meeting-039", "text": "Meeting: need to finalize schema before migration.", "label": "meeting"}
 {"id": "meeting-040", "text": "Call with mentor to review portfolio project progress.", "label": "meeting"}
+{"id": "meeting-041", "text": "Meeting agenda: review customer feedback, agree on next release scope, and assign owners for follow-up items.", "label": "meeting"}
+{"id": "meeting-042", "text": "Team sync call covered deployment risks, rollback plan, and who will monitor the dashboard after launch.", "label": "meeting"}
+{"id": "meeting-043", "text": "Weekly planning meeting: we agreed to finish the RAG milestone before adding new frontend features.", "label": "meeting"}
+{"id": "meeting-044", "text": "Minutes from the design review: stakeholders approved the new layout with minor spacing changes.", "label": "meeting"}
+{"id": "meeting-045", "text": "Standup update: Priya finished the migration script, Tom is blocked on the staging database, and QA starts Thursday.", "label": "meeting"}
+{"id": "meeting-046", "text": "Client call recap: they want weekly progress updates and a demo of the agent workflow next month.", "label": "meeting"}
+{"id": "meeting-047", "text": "Sprint retrospective noted slow review times; action is to set a daily PR review window.", "label": "meeting"}
+{"id": "meeting-048", "text": "Kickoff meeting defined roles: backend owns the API, frontend owns the editor, and DevOps owns the pipeline.", "label": "meeting"}
+{"id": "meeting-049", "text": "Operations sync discussed the on-call rotation and escalation path for failed analysis jobs.", "label": "meeting"}
+{"id": "meeting-050", "text": "Sales meeting summary: prospect asked about pricing tiers, data isolation, and export options.", "label": "meeting"}
+{"id": "meeting-051", "text": "Engineering meeting decided to move embedding generation into the worker to keep uploads fast.", "label": "meeting"}
+{"id": "meeting-052", "text": "Product sync reviewed engagement metrics and agreed to test a shorter onboarding flow.", "label": "meeting"}
+{"id": "meeting-053", "text": "One-to-one notes: career goals discussed, and we agreed on two learning objectives for the quarter.", "label": "meeting"}
+{"id": "meeting-054", "text": "All-hands recap: the team shipped the auth flow and will focus on reliability next sprint.", "label": "meeting"}
+{"id": "meeting-055", "text": "Call with the mentor: reviewed the portfolio narrative and suggested a clearer README demo section.", "label": "meeting"}
+{"id": "meeting-056", "text": "Meeting notes: agreed to add rate limits to every auth endpoint before the public demo.", "label": "meeting"}
+{"id": "meeting-057", "text": "Vendor call covered API quotas and the need for a shared global cap across demo projects.", "label": "meeting"}
+{"id": "meeting-058", "text": "Interview debrief: panel liked system design answers and flagged deeper Kubernetes questions.", "label": "meeting"}
+{"id": "meeting-059", "text": "Scrum meeting groomed the backlog and estimated the voice-note story at three points.", "label": "meeting"}
+{"id": "meeting-060", "text": "Marketing sync agreed on launch messaging, screenshots deadline, and the demo video script.", "label": "meeting"}
+{"id": "meeting-061", "text": "Support review meeting: most tickets are reset-password issues, so we will add clearer UI hints.", "label": "meeting"}
+{"id": "meeting-062", "text": "Technical meeting decided to use pgvector with 384-dimension embeddings for retrieval.", "label": "meeting"}
+{"id": "meeting-063", "text": "Meeting with the customer success team to plan training sessions after rollout.", "label": "meeting"}
+{"id": "meeting-064", "text": "Weekly leadership meeting approved hiring one ML engineer and one platform engineer.", "label": "meeting"}
+{"id": "meeting-065", "text": "Incident review meeting agreed to add DLQ replay tooling and better alerting.", "label": "meeting"}
+{"id": "meeting-066", "text": "Meeting: John will draft the architecture doc, and Sara will review it before Friday.", "label": "meeting"}
+{"id": "meeting-067", "text": "Standup call: backend finished the outbox publisher and the worker is next in line.", "label": "meeting"}
+{"id": "meeting-068", "text": "Budget meeting confirmed the Brevo free tier is enough for the demo volume.", "label": "meeting"}
+{"id": "meeting-069", "text": "Design sync decided to keep the spinner while notes are in pending or processing state.", "label": "meeting"}
+{"id": "meeting-070", "text": "Meeting notes from the Q3 roadmap review: agent, voice, and evaluation are the top priorities.", "label": "meeting"}
+{"id": "meeting-071", "text": "Call transcript: the client asked for editable transcripts before saving voice notes.", "label": "meeting"}
+{"id": "meeting-072", "text": "Team meeting agreed to keep request ids and database ids out of the user-facing UI.", "label": "meeting"}
+{"id": "meeting-073", "text": "Planning call set the Kubernetes learning lab as the final milestone for the portfolio.", "label": "meeting"}
+{"id": "meeting-074", "text": "Meeting follow-up: send the evaluation script output and the confusion matrix to the team.", "label": "meeting"}
+{"id": "meeting-075", "text": "Daily sync discussed the stuck-note bug and agreed to add self-healing recovery.", "label": "meeting"}
+{"id": "meeting-076", "text": "Stakeholder meeting approved the six-digit code flow for verification and password reset.", "label": "meeting"}
+{"id": "meeting-077", "text": "Meeting notes: we will prefer Headlamp over the deprecated Kubernetes Dashboard.", "label": "meeting"}
+{"id": "meeting-078", "text": "Release meeting decided to tag the local model image without Buildx attestations for kind.", "label": "meeting"}
+{"id": "meeting-079", "text": "Customer call covered export limits, retention policy, and per-user daily quotas.", "label": "meeting"}
+{"id": "meeting-080", "text": "Team retro liked the fast upload flow but asked for better progress messaging while analysis runs.", "label": "meeting"}
+{"id": "meeting-081", "text": "Meeting agenda: review trainer metrics, compare macro F1, and decide whether to keep fine-tuning.", "label": "meeting"}
+{"id": "meeting-082", "text": "Call with the frontend team agreed to show the refresh icon only while a note is busy.", "label": "meeting"}
+{"id": "meeting-083", "text": "Meeting decided to keep action-item extraction rule-based until we have labeled examples.", "label": "meeting"}
+{"id": "meeting-084", "text": "Weekly sync reviewed the HPA settings and agreed the two-replica minimum is sufficient.", "label": "meeting"}
+{"id": "meeting-085", "text": "Planning meeting for the evaluation dataset: aim for one hundred labeled notes per category.", "label": "meeting"}
+{"id": "meeting-086", "text": "Meeting notes: add a validation split first, then tune epochs using validation macro F1.", "label": "meeting"}
+{"id": "meeting-087", "text": "Client demo call: they liked grounded answers and asked about source transparency.", "label": "meeting"}
+{"id": "meeting-088", "text": "Meeting with DevOps about ingress, TLS, and real secrets for a future production deployment.", "label": "meeting"}
+{"id": "meeting-089", "text": "Standup: yesterday fixed the worker transition bug, today verifying embeddings in the cluster.", "label": "meeting"}
+{"id": "meeting-090", "text": "Product meeting agreed to document the rule-based parts clearly in the README.", "label": "meeting"}
+{"id": "meeting-091", "text": "Meeting summary: short notes stay extractive, long notes use the trained summarizer.", "label": "meeting"}
+{"id": "meeting-092", "text": "Team call discussed retraining triggers and agreed to watch the held-out test F1.", "label": "meeting"}
+{"id": "meeting-093", "text": "Meeting with the data team about deduplicating near-identical notes across splits.", "label": "meeting"}
+{"id": "meeting-094", "text": "Interview panel meeting: schedule a follow-up focused on ML evaluation practices.", "label": "meeting"}
+{"id": "meeting-095", "text": "Operations meeting reviewed metrics-server output and node memory headroom.", "label": "meeting"}
+{"id": "meeting-096", "text": "Meeting: agree to write evaluation results to artifacts/evaluation.json after each training run.", "label": "meeting"}
+{"id": "meeting-097", "text": "Customer sync confirmed Brevo emails arrive and the reset code flow is acceptable.", "label": "meeting"}
+{"id": "meeting-098", "text": "Meeting notes from the portfolio review: emphasise the full NLP-to-agent lifecycle.", "label": "meeting"}
+{"id": "meeting-099", "text": "Team sync decided to keep hash embeddings only as a fallback when model-service is down.", "label": "meeting"}
+{"id": "meeting-100", "text": "Wrap-up meeting agreed to run the evaluation script before promoting any new model artifact.", "label": "meeting"}
 {"id": "support-001", "text": "Customer reported login error 500 when submitting the form.", "label": "support"}
 {"id": "support-002", "text": "Bug: notes page crashes when summary is missing.", "label": "support"}
 {"id": "support-003", "text": "Support ticket: user cannot reset password, email not arriving.", "label": "support"}
@@ -78,6 +138,66 @@
 {"id": "support-038", "text": "Issue: duplicate key violation in processed events.", "label": "support"}
 {"id": "support-039", "text": "UI bug: dark mode text is unreadable in summary box.", "label": "support"}
 {"id": "support-040", "text": "Investigate why HF model download fails offline.", "label": "support"}
+{"id": "support-041", "text": "User cannot log in after verifying email; the cookie is set but redirects back to sign-in.", "label": "support"}
+{"id": "support-042", "text": "Bug: uploading a DOCX file fails with a 500 when the document has no paragraphs.", "label": "support"}
+{"id": "support-043", "text": "Customer says the six-digit reset code never arrives even after resending twice.", "label": "support"}
+{"id": "support-044", "text": "Error: worker logs show connection refused to Postgres during a rollout.", "label": "support"}
+{"id": "support-045", "text": "Issue: voice transcription returns an empty string for a valid WAV upload.", "label": "support"}
+{"id": "support-046", "text": "Support request: notes list keeps showing stale summaries after editing a note.", "label": "support"}
+{"id": "support-047", "text": "Critical bug: note status stays processing and the frontend spinner never stops.", "label": "support"}
+{"id": "support-048", "text": "User reports that reindex completes but search still returns no semantic matches.", "label": "support"}
+{"id": "support-049", "text": "Bug: the ask endpoint returns a generic answer even when the note contains the answer.", "label": "support"}
+{"id": "support-050", "text": "Investigate why forgot-password returns 200 for an email that does not exist.", "label": "support"}
+{"id": "support-051", "text": "Support ticket: the frontend crashes when a note title exceeds two hundred characters.", "label": "support"}
+{"id": "support-052", "text": "Error in redpanda logs: consumer group rebalance loop after worker restart.", "label": "support"}
+{"id": "support-053", "text": "Issue: HPA reports missing CPU metrics for backend pods under load.", "label": "support"}
+{"id": "support-054", "text": "Customer complaint: the reset code expires before they can read the email.", "label": "support"}
+{"id": "support-055", "text": "Bug: duplicate notes appear when the user double-clicks the save button.", "label": "support"}
+{"id": "support-056", "text": "Support: the export button downloads an empty file on Windows browsers.", "label": "support"}
+{"id": "support-057", "text": "Error: migration job fails with duplicate column when rerun after a partial deploy.", "label": "support"}
+{"id": "support-058", "text": "Issue: model-service startup takes too long because weights are loaded lazily.", "label": "support"}
+{"id": "support-059", "text": "User cannot see their own notes after switching accounts in the same browser.", "label": "support"}
+{"id": "support-060", "text": "Bug: dark mode makes the summary text unreadable against the panel background.", "label": "support"}
+{"id": "support-061", "text": "Support ticket: Brevo API returns 401 with the key configured in the cluster secret.", "label": "support"}
+{"id": "support-062", "text": "Investigate why the category classifier labels every note as general in Kubernetes.", "label": "support"}
+{"id": "support-063", "text": "Error: audio upload succeeds but transcript is not saved because source_type is wrong.", "label": "support"}
+{"id": "support-064", "text": "Customer reports that login works locally but fails through the port-forward URL.", "label": "support"}
+{"id": "support-065", "text": "Issue: the frontend shows provider names and internal ids, which must be hidden.", "label": "support"}
+{"id": "support-066", "text": "Bug: action items are empty for notes that clearly contain tasks.", "label": "support"}
+{"id": "support-067", "text": "Support request: clarify whether a code or a link is used for email verification.", "label": "support"}
+{"id": "support-068", "text": "Error: kind load stalls when the image has Buildx attestation manifests.", "label": "support"}
+{"id": "support-069", "text": "Issue: redis cache keys survive a deployment restart and show old rate-limit counters.", "label": "support"}
+{"id": "support-070", "text": "User says the refresh button spins forever even after all notes are completed.", "label": "support"}
+{"id": "support-071", "text": "Bug: the HPA scales backend pods down during a rollout and drops port-forwards.", "label": "support"}
+{"id": "support-072", "text": "Support: the health endpoint works but the UI shows a blank page after login.", "label": "support"}
+{"id": "support-073", "text": "Error: reset password accepts an expired code because timezone comparison is wrong.", "label": "support"}
+{"id": "support-074", "text": "Issue: embeddings are all zeros when the remote embedder cannot reach model-service.", "label": "support"}
+{"id": "support-075", "text": "Ticket: password reset flow needs a friendly message instead of revealing account existence.", "label": "support"}
+{"id": "support-076", "text": "Bug: register endpoint allows a weak password because validation runs after hashing.", "label": "support"}
+{"id": "support-077", "text": "Support: user cannot resend a verification code because the cooldown never expires.", "label": "support"}
+{"id": "support-078", "text": "Error: worker acks a failed event and sends it to DLQ without any retry.", "label": "support"}
+{"id": "support-079", "text": "Investigate stale metrics-server readings after the node has been under load.", "label": "support"}
+{"id": "support-080", "text": "Customer reports that Ask answers are identical for different questions.", "label": "support"}
+{"id": "support-081", "text": "Bug: category transformer falls back to rules because artifacts are missing in the image.", "label": "support"}
+{"id": "support-082", "text": "Support request: document how to check which model path handled a note.", "label": "support"}
+{"id": "support-083", "text": "Error: the runaway spinner is caused by a wrong function signature in status transition.", "label": "support"}
+{"id": "support-084", "text": "Issue: note chunks exist but none have embeddings after upload.", "label": "support"}
+{"id": "support-085", "text": "User cannot reset password because the reset email is filtered as spam.", "label": "support"}
+{"id": "support-086", "text": "Bug: WebSocket connections drop when the target pod is terminated during rollout.", "label": "support"}
+{"id": "support-087", "text": "Support: front-end build fails with a TypeScript error in the note list component.", "label": "support"}
+{"id": "support-088", "text": "Error: transcription request times out for a two-minute voice note.", "label": "support"}
+{"id": "support-089", "text": "Issue: onboarding email uses a link instead of a six-digit code in the older flow.", "label": "support"}
+{"id": "support-090", "text": "Ticket: global demo caps are needed to protect free-tier API quotas.", "label": "support"}
+{"id": "support-091", "text": "Bug: per-user daily limit resets at the wrong timezone boundary.", "label": "support"}
+{"id": "support-092", "text": "Support: the UI still shows request ids in error messages after a failed save.", "label": "support"}
+{"id": "support-093", "text": "Error: Brevo sender name is empty so verification emails are flagged.", "label": "support"}
+{"id": "support-094", "text": "Issue: worker restarts repeatedly because the database connection pool is exhausted.", "label": "support"}
+{"id": "support-095", "text": "Customer says reindex status endpoint never reports completion.", "label": "support"}
+{"id": "support-096", "text": "Bug: short notes show the fine-tuned summarizer version even though rules were used.", "label": "support"}
+{"id": "support-097", "text": "Support: clarify that action items and keywords are intentionally rule-based.", "label": "support"}
+{"id": "support-098", "text": "Error: the model image is nearly one gigabyte and slows down kind loading.", "label": "support"}
+{"id": "support-099", "text": "Issue: port-forward dies when the selected backend pod is replaced.", "label": "support"}
+{"id": "support-100", "text": "Ticket: add a reliable retry loop to the local port-forward helper script.", "label": "support"}
 {"id": "planning-001", "text": "Plan next sprint: finish model service and start RAG milestone.", "label": "planning"}
 {"id": "planning-002", "text": "Roadmap for Q3 includes agent workflow and TTS demo.", "label": "planning"}
 {"id": "planning-003", "text": "Goal: ship MVP by Friday with notes and analysis.", "label": "planning"}
@@ -118,6 +238,66 @@
 {"id": "planning-038", "text": "Release plan includes smoke tests and rollback steps.", "label": "planning"}
 {"id": "planning-039", "text": "Plan training run tonight with small batch size.", "label": "planning"}
 {"id": "planning-040", "text": "Weekly plan: finish classifier, then start RAG.", "label": "planning"}
+{"id": "planning-041", "text": "Plan to add a held-out test set before reporting any new training result.", "label": "planning"}
+{"id": "planning-042", "text": "Roadmap item: compare baseline macro F1 against the transformer on the same test ids.", "label": "planning"}
+{"id": "planning-043", "text": "Goal is to reach one hundred labeled examples per category before retraining.", "label": "planning"}
+{"id": "planning-044", "text": "Next sprint will add early stopping so validation loss decides the checkpoint.", "label": "planning"}
+{"id": "planning-045", "text": "Define acceptance criteria: transformer test F1 must beat baseline by at least three points.", "label": "planning"}
+{"id": "planning-046", "text": "Plan to generate more summarization pairs with human-quality reference summaries.", "label": "planning"}
+{"id": "planning-047", "text": "Set a milestone for adding ROUGE-L to the evaluation report.", "label": "planning"}
+{"id": "planning-048", "text": "Outline steps to remove duplicate text across train, validation and test splits.", "label": "planning"}
+{"id": "planning-049", "text": "Plan: fit the vectorizer on train only, then transform validation and test.", "label": "planning"}
+{"id": "planning-050", "text": "Target: keep the test set sealed until the final comparison run.", "label": "planning"}
+{"id": "planning-051", "text": "Roadmap for the agent: allowlisted tools, validated outputs, and safe fallbacks.", "label": "planning"}
+{"id": "planning-052", "text": "Plan to add a port-forward helper that restarts automatically when a pod changes.", "label": "planning"}
+{"id": "planning-053", "text": "Define the global demo cap: five per user and fifty shared per day for Groq and Brevo.", "label": "planning"}
+{"id": "planning-054", "text": "Plan to document the correct split flow in the ML README.", "label": "planning"}
+{"id": "planning-055", "text": "Milestone: evaluate the summarizer on the held-out test set before promoting it.", "label": "planning"}
+{"id": "planning-056", "text": "Set aside time to analyse the confusion matrix for the weakest category.", "label": "planning"}
+{"id": "planning-057", "text": "Plan to reduce overfitting by lowering epochs and adding early stopping.", "label": "planning"}
+{"id": "planning-058", "text": "Goal: make the evaluation script a single command that writes a JSON report.", "label": "planning"}
+{"id": "planning-059", "text": "Roadmap includes a small inference benchmark on CPU before choosing a larger model.", "label": "planning"}
+{"id": "planning-060", "text": "Plan to version metrics alongside model artifacts for reproducible comparisons.", "label": "planning"}
+{"id": "planning-061", "text": "Decide to keep rule-based extraction for keywords until labeled data exists.", "label": "planning"}
+{"id": "planning-062", "text": "Plan a smoke test that checks model_version after every model-service restart.", "label": "planning"}
+{"id": "planning-063", "text": "Set deadline for expanding the category dataset to five hundred notes.", "label": "planning"}
+{"id": "planning-064", "text": "Roadmap item: add a validation endpoint that reports macro F1 on demand.", "label": "planning"}
+{"id": "planning-065", "text": "Plan to compare DistilBERT against a smaller tinybert to reduce memory usage.", "label": "planning"}
+{"id": "planning-066", "text": "Define retraining trigger: test F1 drops below the current baseline.", "label": "planning"}
+{"id": "planning-067", "text": "Plan to cache the evaluation results in artifacts and commit them with the model.", "label": "planning"}
+{"id": "planning-068", "text": "Milestone: add a CI job that runs evaluation on every training change.", "label": "planning"}
+{"id": "planning-069", "text": "Plan to collect real user notes with consent before the next fine-tuning round.", "label": "planning"}
+{"id": "planning-070", "text": "Set a target of one hundred and fifty summarization examples for Track B.", "label": "planning"}
+{"id": "planning-071", "text": "Roadmap includes a data cleaning pass to remove near-duplicate notes.", "label": "planning"}
+{"id": "planning-072", "text": "Plan to stratify the summary split by text length so long notes appear in test.", "label": "planning"}
+{"id": "planning-073", "text": "Decide to report both validation and test metrics in the evaluation output.", "label": "planning"}
+{"id": "planning-074", "text": "Plan to keep the baseline as the production fallback if the transformer cannot beat it.", "label": "planning"}
+{"id": "planning-075", "text": "Set milestone for documenting the NLP-to-transformer learning ladder.", "label": "planning"}
+{"id": "planning-076", "text": "Plan to add per-class precision and recall to the evaluation report.", "label": "planning"}
+{"id": "planning-077", "text": "Roadmap: introduce a small human review set for summary quality.", "label": "planning"}
+{"id": "planning-078", "text": "Plan to measure inference latency before and after adding more training data.", "label": "planning"}
+{"id": "planning-079", "text": "Define success as stable held-out F1 across two consecutive training runs.", "label": "planning"}
+{"id": "planning-080", "text": "Plan to regenerate split.json after any dataset expansion.", "label": "planning"}
+{"id": "planning-081", "text": "Goal: keep the test set untouched until all hyperparameter choices are frozen.", "label": "planning"}
+{"id": "planning-082", "text": "Plan to explain macro F1 and confusion matrices in the final portfolio write-up.", "label": "planning"}
+{"id": "planning-083", "text": "Milestone: verify embeddings are real vectors after retraining the model image.", "label": "planning"}
+{"id": "planning-084", "text": "Plan to add a data leakage checklist to the ML README.", "label": "planning"}
+{"id": "planning-085", "text": "Roadmap item: add Q&A evaluation for grounded answers using a small question set.", "label": "planning"}
+{"id": "planning-086", "text": "Plan to track which model version handled each note in the database.", "label": "planning"}
+{"id": "planning-087", "text": "Set target: at least thirty held-out test examples per category.", "label": "planning"}
+{"id": "planning-088", "text": "Plan to compare ROUGE-L with and without stemming for summaries.", "label": "planning"}
+{"id": "planning-089", "text": "Milestone: add a script that checks duplicate texts across splits.", "label": "planning"}
+{"id": "planning-090", "text": "Plan to freeze the dataset before the final benchmark run.", "label": "planning"}
+{"id": "planning-091", "text": "Define the deployment flow: retrain, evaluate, rebuild model image, reload into kind.", "label": "planning"}
+{"id": "planning-092", "text": "Plan to prune old checkpoints to keep the image smaller.", "label": "planning"}
+{"id": "planning-093", "text": "Roadmap: add metrics for transcribe latency and audio size limits.", "label": "planning"}
+{"id": "planning-094", "text": "Plan to teach the evaluation flow in the Kubernetes guide as well.", "label": "planning"}
+{"id": "planning-095", "text": "Set acceptance criteria for voice notes: transcript editable before saving.", "label": "planning"}
+{"id": "planning-096", "text": "Plan to add a friendly message when global demo caps are exhausted.", "label": "planning"}
+{"id": "planning-097", "text": "Milestone: document the difference between pretrained embeddings and fine-tuned models.", "label": "planning"}
+{"id": "planning-098", "text": "Plan to review category errors manually after the next evaluation run.", "label": "planning"}
+{"id": "planning-099", "text": "Goal: make evaluation reproducible with fixed random seeds.", "label": "planning"}
+{"id": "planning-100", "text": "Plan to conclude the portfolio with a final metrics summary and README update.", "label": "planning"}
 {"id": "personal-001", "text": "Remember to buy groceries after work.", "label": "personal"}
 {"id": "personal-002", "text": "Book dentist appointment for next week.", "label": "personal"}
 {"id": "personal-003", "text": "Call mom this evening.", "label": "personal"}
@@ -158,6 +338,66 @@
 {"id": "personal-038", "text": "Need to return library books.", "label": "personal"}
 {"id": "personal-039", "text": "Grocery list: rice, chicken, tomatoes.", "label": "personal"}
 {"id": "personal-040", "text": "Plan a rest day tomorrow.", "label": "personal"}
+{"id": "personal-041", "text": "Remember to book a flight to Lagos before the fare increases.", "label": "personal"}
+{"id": "personal-042", "text": "Buy a birthday card for mum and post it by Thursday.", "label": "personal"}
+{"id": "personal-043", "text": "Schedule a dentist cleaning for the first week of next month.", "label": "personal"}
+{"id": "personal-044", "text": "Pick up the kids from school at three thirty tomorrow.", "label": "personal"}
+{"id": "personal-045", "text": "Renew the car insurance policy before the weekend.", "label": "personal"}
+{"id": "personal-046", "text": "Pay the water bill and keep the receipt for records.", "label": "personal"}
+{"id": "personal-047", "text": "Call the plumber about the leaking kitchen tap.", "label": "personal"}
+{"id": "personal-048", "text": "Book a haircut for Saturday morning.", "label": "personal"}
+{"id": "personal-049", "text": "Buy olive oil, rice, and fresh tomatoes on the way home.", "label": "personal"}
+{"id": "personal-050", "text": "Take the dog to the vet for a check-up next Tuesday.", "label": "personal"}
+{"id": "personal-051", "text": "Set an alarm for the six o'clock flight tomorrow.", "label": "personal"}
+{"id": "personal-052", "text": "Return the library books before they are overdue.", "label": "personal"}
+{"id": "personal-053", "text": "Backup phone photos to the external drive tonight.", "label": "personal"}
+{"id": "personal-054", "text": "Order coffee beans and a new water filter.", "label": "personal"}
+{"id": "personal-055", "text": "Call grandma this evening to check on her.", "label": "personal"}
+{"id": "personal-056", "text": "Schedule a gym session for early tomorrow.", "label": "personal"}
+{"id": "personal-057", "text": "Prepare lunch for the kids before school.", "label": "personal"}
+{"id": "personal-058", "text": "Wash the car and vacuum the interior this weekend.", "label": "personal"}
+{"id": "personal-059", "text": "Pick up dry cleaning before the shop closes.", "label": "personal"}
+{"id": "personal-060", "text": "Pay rent at the start of the month.", "label": "personal"}
+{"id": "personal-061", "text": "Read twenty pages before going to bed.", "label": "personal"}
+{"id": "personal-062", "text": "Practice guitar for thirty minutes after work.", "label": "personal"}
+{"id": "personal-063", "text": "Go for a walk after lunch if the weather is good.", "label": "personal"}
+{"id": "personal-064", "text": "Buy milk, eggs, bread, and fruit from the store.", "label": "personal"}
+{"id": "personal-065", "text": "Remember to charge the laptop before the trip.", "label": "personal"}
+{"id": "personal-066", "text": "Collect the package from the post office tomorrow.", "label": "personal"}
+{"id": "personal-067", "text": "Water the plants in the living room tonight.", "label": "personal"}
+{"id": "personal-068", "text": "Organise the wardrobe and donate old clothes.", "label": "personal"}
+{"id": "personal-069", "text": "Book a doctor appointment for next week.", "label": "personal"}
+{"id": "personal-070", "text": "Send a thank-you message to the interviewer.", "label": "personal"}
+{"id": "personal-071", "text": "Buy a new notebook for the ML course.", "label": "personal"}
+{"id": "personal-072", "text": "Call the bank about the replacement card.", "label": "personal"}
+{"id": "personal-073", "text": "Schedule an eye exam before the end of the month.", "label": "personal"}
+{"id": "personal-074", "text": "Plan dinner with friends on Sunday evening.", "label": "personal"}
+{"id": "personal-075", "text": "Take vitamins with breakfast every morning.", "label": "personal"}
+{"id": "personal-076", "text": "Clean the kitchen counter after dinner.", "label": "personal"}
+{"id": "personal-077", "text": "Buy dog food and a new leash.", "label": "personal"}
+{"id": "personal-078", "text": "Set a reminder to renew the domain name in March.", "label": "personal"}
+{"id": "personal-079", "text": "Remember to bring the insurance card to the appointment.", "label": "personal"}
+{"id": "personal-080", "text": "Pick up prescription medication from the pharmacy.", "label": "personal"}
+{"id": "personal-081", "text": "Plan a weekend trip to the beach with family.", "label": "personal"}
+{"id": "personal-082", "text": "Sweep the porch and put away the garden tools.", "label": "personal"}
+{"id": "personal-083", "text": "Call the electricity company about the estimate bill.", "label": "personal"}
+{"id": "personal-084", "text": "Pack a change of clothes for the overnight stay.", "label": "personal"}
+{"id": "personal-085", "text": "Buy a gift for Sarah's birthday party.", "label": "personal"}
+{"id": "personal-086", "text": "Schedule a call with the tutor for Thursday.", "label": "personal"}
+{"id": "personal-087", "text": "Put out the recycling bin before collection day.", "label": "personal"}
+{"id": "personal-088", "text": "Check the tire pressure before the long drive.", "label": "personal"}
+{"id": "personal-089", "text": "Write down three things to be grateful for tonight.", "label": "personal"}
+{"id": "personal-090", "text": "Order a new phone case and screen protector.", "label": "personal"}
+{"id": "personal-091", "text": "Book a table for Saturday dinner.", "label": "personal"}
+{"id": "personal-092", "text": "Cancel the unused subscription before it renews.", "label": "personal"}
+{"id": "personal-093", "text": "Take a break and stretch for ten minutes.", "label": "personal"}
+{"id": "personal-094", "text": "Remember to lock the door before leaving.", "label": "personal"}
+{"id": "personal-095", "text": "Buy flowers for the dinner party.", "label": "personal"}
+{"id": "personal-096", "text": "Arrange a ride to the airport on Friday.", "label": "personal"}
+{"id": "personal-097", "text": "Refill the water bottle before the gym.", "label": "personal"}
+{"id": "personal-098", "text": "Sort the mail and file the important documents.", "label": "personal"}
+{"id": "personal-099", "text": "Remind me to call the school about the parent meeting.", "label": "personal"}
+{"id": "personal-100", "text": "Plan a rest day tomorrow and avoid overtime.", "label": "personal"}
 {"id": "general-001", "text": "The weather is nice today.", "label": "general"}
 {"id": "general-002", "text": "I read an interesting article about software design.", "label": "general"}
 {"id": "general-003", "text": "Random thought: consistency beats intensity.", "label": "general"}
@@ -198,3 +438,63 @@
 {"id": "general-038", "text": "Testing create note flow.", "label": "general"}
 {"id": "general-039", "text": "Misc note: keep learning every day.", "label": "general"}
 {"id": "general-040", "text": "General note about software craftsmanship.", "label": "general"}
+{"id": "general-041", "text": "A short note that the demo video needs a clearer opening.", "label": "general"}
+{"id": "general-042", "text": "Interesting thought: small commits make reviews easier.", "label": "general"}
+{"id": "general-043", "text": "The new keyboard feels comfortable for long writing sessions.", "label": "general"}
+{"id": "general-044", "text": "Saved an article about vector databases for later reading.", "label": "general"}
+{"id": "general-045", "text": "Watched a tutorial on event-driven architecture yesterday.", "label": "general"}
+{"id": "general-046", "text": "The coffee shop near the office has quiet tables.", "label": "general"}
+{"id": "general-047", "text": "A reminder that inference and training are different phases.", "label": "general"}
+{"id": "general-048", "text": "Quick idea: rename the notes endpoint to keep it consistent.", "label": "general"}
+{"id": "general-049", "text": "The dashboard colours look calm in dark mode.", "label": "general"}
+{"id": "general-050", "text": "Just testing whether long notes are summarised correctly.", "label": "general"}
+{"id": "general-051", "text": "Reading about attention mechanisms in transformers.", "label": "general"}
+{"id": "general-052", "text": "A quote worth keeping: consistency beats intensity.", "label": "general"}
+{"id": "general-053", "text": "The project folder structure is easy to navigate now.", "label": "general"}
+{"id": "general-054", "text": "Noted that the API response feels faster with caching.", "label": "general"}
+{"id": "general-055", "text": "A general observation about clean variable names.", "label": "general"}
+{"id": "general-056", "text": "Today I learned about stratified splits and why they matter.", "label": "general"}
+{"id": "general-057", "text": "The podcast discussed habits and deep work.", "label": "general"}
+{"id": "general-058", "text": "Sketched a diagram of the outbox and worker flow.", "label": "general"}
+{"id": "general-059", "text": "This note has no specific category and that is fine.", "label": "general"}
+{"id": "general-060", "text": "Saved a link about pgvector indexing strategies.", "label": "general"}
+{"id": "general-061", "text": "The model service log is surprisingly readable.", "label": "general"}
+{"id": "general-062", "text": "A thought about keeping documentation close to the code.", "label": "general"}
+{"id": "general-063", "text": "Testing markdown rendering inside a note.", "label": "general"}
+{"id": "general-064", "text": "The new icon set makes the UI feel polished.", "label": "general"}
+{"id": "general-065", "text": "Noted the difference between a token and a word.", "label": "general"}
+{"id": "general-066", "text": "A generic reminder to keep learning every day.", "label": "general"}
+{"id": "general-067", "text": "The worker processed the test note without errors.", "label": "general"}
+{"id": "general-068", "text": "Thinking about better names for the deployment scripts.", "label": "general"}
+{"id": "general-069", "text": "A small note about the value of early stopping.", "label": "general"}
+{"id": "general-070", "text": "The README now explains the rule-based parts clearly.", "label": "general"}
+{"id": "general-071", "text": "Observed that the node has plenty of memory headroom.", "label": "general"}
+{"id": "general-072", "text": "A quick thought about retry jitter and backoff.", "label": "general"}
+{"id": "general-073", "text": "Saved notes from a talk about evaluation metrics.", "label": "general"}
+{"id": "general-074", "text": "The frontend build finished without warnings.", "label": "general"}
+{"id": "general-075", "text": "A note to self: check the confusion matrix, not just accuracy.", "label": "general"}
+{"id": "general-076", "text": "The health endpoint is a simple and useful pattern.", "label": "general"}
+{"id": "general-077", "text": "Interesting comparison between in-memory and Redis caches.", "label": "general"}
+{"id": "general-078", "text": "A placeholder for future portfolio improvements.", "label": "general"}
+{"id": "general-079", "text": "The demo environment uses a local kind cluster.", "label": "general"}
+{"id": "general-080", "text": "Writing down a thought about data leakage.", "label": "general"}
+{"id": "general-081", "text": "The summarizer output is more readable after retraining.", "label": "general"}
+{"id": "general-082", "text": "A note that six-digit codes are easier to type than links.", "label": "general"}
+{"id": "general-083", "text": "The new secrets file is gitignored as expected.", "label": "general"}
+{"id": "general-084", "text": "A short reflection on the NLP learning ladder.", "label": "general"}
+{"id": "general-085", "text": "The API uses HttpOnly cookies for authentication.", "label": "general"}
+{"id": "general-086", "text": "Noted that per-user isolation is enforced by owner id.", "label": "general"}
+{"id": "general-087", "text": "A thought about friendly error messages in demo apps.", "label": "general"}
+{"id": "general-088", "text": "The evaluation report is stored as JSON in artifacts.", "label": "general"}
+{"id": "general-089", "text": "Today's coding session had no unexpected errors.", "label": "general"}
+{"id": "general-090", "text": "A generic note about software craftsmanship.", "label": "general"}
+{"id": "general-091", "text": "The model image is large but works reliably in kind.", "label": "general"}
+{"id": "general-092", "text": "Saved a snippet for checking Kubernetes pod metrics.", "label": "general"}
+{"id": "general-093", "text": "A note about keeping provider names out of the UI.", "label": "general"}
+{"id": "general-094", "text": "The agent uses an allowlist of safe tools.", "label": "general"}
+{"id": "general-095", "text": "Testing the create-note flow once more.", "label": "general"}
+{"id": "general-096", "text": "A quick observation about HPA target utilisation.", "label": "general"}
+{"id": "general-097", "text": "The local port-forward is only for browser access.", "label": "general"}
+{"id": "general-098", "text": "A thought on documenting decisions with architecture records.", "label": "general"}
+{"id": "general-099", "text": "Noted that the test set must stay sealed until the end.", "label": "general"}
+{"id": "general-100", "text": "Misc note: finish the portfolio with a clear metrics summary.", "label": "general"}

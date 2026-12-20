@@ -127,7 +127,7 @@ The frontend image is built with `VITE_API_URL=http://127.0.0.1:8000`, which mat
 
 `model-service` uses its own image (`pulseai-model-service:local`) because it needs CPU PyTorch, `transformers`, `sentence-transformers`, and the trained files under `ml/artifacts/`. `setup.ps1` builds and loads it automatically with Buildx attestations disabled (`--provenance=false --sbom=false`); kind's importer can otherwise stall on the extra OCI manifests.
 
-The ConfigMap sets `ANALYZER_ENGINE=hf`, so `/analyze` uses the fine-tuned summarizer and category transformer. Notes under 25 words still use extractive rules on purpose — that is a product decision, not a missing model. Action-item and keyword extraction remain deterministic rules by design. `/embed` serves real sentence-transformer vectors to the backend; the backend only falls back to hash vectors if the service is unreachable.
+The ConfigMap sets `ANALYZER_ENGINE=hf`, so `/analyze` uses the fine-tuned category transformer and loads the fine-tuned T5 summarizer for long notes. Notes under 25 words still use extractive rules on purpose — that is a product decision, not a missing model. Action-item and keyword extraction remain deterministic rules by design. `/embed` serves real sentence-transformer vectors to the backend; the backend only falls back to hash vectors if the service is unreachable. See `ml/README.md` before treating the summarizer as production-quality.
 
 Verify the trained path:
 
@@ -136,6 +136,22 @@ kubectl -n pulseai exec deploy/backend -- python -c "import httpx,json; text='Th
 ```
 
 You should see `model_version` starting with `ft-sum:t5-small|ft-transformer:model`.
+
+After retraining, rebuild and reload the model image before trusting the cluster:
+
+```powershell
+docker build --provenance=false --sbom=false -f model-service\Dockerfile -t pulseai-model-service:local .
+& $kind load docker-image pulseai-model-service:local --name pulseai
+kubectl -n pulseai rollout restart deployment/model-service
+```
+
+To compare baseline vs transformer on validation and sealed test ids (and ROUGE for summaries), run the evaluation script against the forwarded model service:
+
+```powershell
+& ".\backend\.venv\Scripts\python.exe" "ml\evaluate.py" --url http://127.0.0.1:8001
+```
+
+It writes `ml/artifacts/evaluation.json` and prints explicit category and summary recommendations. Compare the fine-tuned summarizer using `service_rouge_long_only` versus `extractive_baseline_rouge_long_only`; it does not yet beat the baseline on the sealed test split.
 
 ---
 

@@ -1,0 +1,28 @@
+{
+  "model_name": "t5-small",
+  "task": "abstractive_summarization",
+  "split_sizes": {
+    "train_ids": 84,
+    "val_ids": 18,
+    "test_ids": 18
+  },
+  "val_metrics": {
+    "val_loss": 2.6448593139648438,
+    "val_rouge1": 0.444761231765565,
+    "val_rouge2": 0.18797278682016533,
+    "val_rougeL": 0.4020488606218213,
+    "val_runtime": 19.6465,
+    "val_samples_per_second": 0.916,
+    "val_steps_per_second": 0.458,
+    "epoch": 8.0
+  },
+  "test_metrics": {
+    "test_loss": 2.278388738632202,
+    "test_rouge1": 0.5215980082736933,
+    "test_rouge2": 0.22695561226049893,
+    "test_rougeL": 0.48175907964166115,
+    "test_runtime": 19.9695,
+    "test_samples_per_second": 0.901,
+    "test_steps_per_second": 0.451
+  }
+}

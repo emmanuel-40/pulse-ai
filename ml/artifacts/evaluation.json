@@ -1,0 +1,481 @@
+{
+  "category": {
+    "leakage": {
+      "split_sizes": {
+        "train_ids": 350,
+        "val_ids": 75,
+        "test_ids": 75
+      },
+      "missing_ids": [],
+      "exact_text_overlaps": [],
+      "exact_text_overlap_count": 0
+    },
+    "val": {
+      "n": 75,
+      "baseline": {
+        "accuracy": 0.92,
+        "macro_f1": 0.9185297543473295,
+        "report": {
+          "general": {
+            "precision": 0.9166666666666666,
+            "recall": 0.7333333333333333,
+            "f1-score": 0.8148148148148148,
+            "support": 15.0
+          },
+          "meeting": {
+            "precision": 1.0,
+            "recall": 0.9333333333333333,
+            "f1-score": 0.9655172413793104,
+            "support": 15.0
+          },
+          "personal": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 15.0
+          },
+          "planning": {
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1-score": 0.9090909090909091,
+            "support": 15.0
+          },
+          "support": {
+            "precision": 0.875,
+            "recall": 0.9333333333333333,
+            "f1-score": 0.9032258064516129,
+            "support": 15.0
+          },
+          "accuracy": 0.92,
+          "macro avg": {
+            "precision": 0.925,
+            "recall": 0.9199999999999999,
+            "f1-score": 0.9185297543473295,
+            "support": 75.0
+          },
+          "weighted avg": {
+            "precision": 0.925,
+            "recall": 0.92,
+            "f1-score": 0.9185297543473295,
+            "support": 75.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            11,
+            0,
+            0,
+            3,
+            1
+          ],
+          [
+            0,
+            14,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            15,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            15,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            14
+          ]
+        ],
+        "labels": [
+          "general",
+          "meeting",
+          "personal",
+          "planning",
+          "support"
+        ]
+      },
+      "service": {
+        "accuracy": 0.9866666666666667,
+        "macro_f1": 0.9866518353726363,
+        "report": {
+          "general": {
+            "precision": 0.9375,
+            "recall": 1.0,
+            "f1-score": 0.967741935483871,
+            "support": 15.0
+          },
+          "meeting": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 15.0
+          },
+          "personal": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 15.0
+          },
+          "planning": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 15.0
+          },
+          "support": {
+            "precision": 1.0,
+            "recall": 0.9333333333333333,
+            "f1-score": 0.9655172413793104,
+            "support": 15.0
+          },
+          "accuracy": 0.9866666666666667,
+          "macro avg": {
+            "precision": 0.9875,
+            "recall": 0.9866666666666667,
+            "f1-score": 0.9866518353726363,
+            "support": 75.0
+          },
+          "weighted avg": {
+            "precision": 0.9875,
+            "recall": 0.9866666666666667,
+            "f1-score": 0.9866518353726362,
+            "support": 75.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            15,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            15,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            15,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            15,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            14
+          ]
+        ],
+        "labels": [
+          "general",
+          "meeting",
+          "personal",
+          "planning",
+          "support"
+        ]
+      },
+      "service_model_versions": {
+        "rules-sum-fallback:sshleifer/distilbart-cnn-12-6|ft-transformer:model": 75
+      }
+    },
+    "test": {
+      "n": 75,
+      "baseline": {
+        "accuracy": 0.88,
+        "macro_f1": 0.8784834520318391,
+        "report": {
+          "general": {
+            "precision": 0.9230769230769231,
+            "recall": 0.8,
+            "f1-score": 0.8571428571428571,
+            "support": 15.0
+          },
+          "meeting": {
+            "precision": 0.8461538461538461,
+            "recall": 0.7333333333333333,
+            "f1-score": 0.7857142857142857,
+            "support": 15.0
+          },
+          "personal": {
+            "precision": 0.9375,
+            "recall": 1.0,
+            "f1-score": 0.967741935483871,
+            "support": 15.0
+          },
+          "planning": {
+            "precision": 0.7777777777777778,
+            "recall": 0.9333333333333333,
+            "f1-score": 0.8484848484848485,
+            "support": 15.0
+          },
+          "support": {
+            "precision": 0.9333333333333333,
+            "recall": 0.9333333333333333,
+            "f1-score": 0.9333333333333333,
+            "support": 15.0
+          },
+          "accuracy": 0.88,
+          "macro avg": {
+            "precision": 0.8835683760683761,
+            "recall": 0.8800000000000001,
+            "f1-score": 0.8784834520318391,
+            "support": 75.0
+          },
+          "weighted avg": {
+            "precision": 0.883568376068376,
+            "recall": 0.88,
+            "f1-score": 0.8784834520318392,
+            "support": 75.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            12,
+            1,
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            11,
+            1,
+            3,
+            0
+          ],
+          [
+            0,
+            0,
+            15,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            14,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            14
+          ]
+        ],
+        "labels": [
+          "general",
+          "meeting",
+          "personal",
+          "planning",
+          "support"
+        ]
+      },
+      "service": {
+        "accuracy": 0.9866666666666667,
+        "macro_f1": 0.9866518353726363,
+        "report": {
+          "general": {
+            "precision": 0.9375,
+            "recall": 1.0,
+            "f1-score": 0.967741935483871,
+            "support": 15.0
+          },
+          "meeting": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 15.0
+          },
+          "personal": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 15.0
+          },
+          "planning": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 15.0
+          },
+          "support": {
+            "precision": 1.0,
+            "recall": 0.9333333333333333,
+            "f1-score": 0.9655172413793104,
+            "support": 15.0
+          },
+          "accuracy": 0.9866666666666667,
+          "macro avg": {
+            "precision": 0.9875,
+            "recall": 0.9866666666666667,
+            "f1-score": 0.9866518353726363,
+            "support": 75.0
+          },
+          "weighted avg": {
+            "precision": 0.9875,
+            "recall": 0.9866666666666667,
+            "f1-score": 0.9866518353726362,
+            "support": 75.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            15,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            15,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            15,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            15,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            14
+          ]
+        ],
+        "labels": [
+          "general",
+          "meeting",
+          "personal",
+          "planning",
+          "support"
+        ]
+      },
+      "service_model_versions": {
+        "rules-sum-fallback:sshleifer/distilbart-cnn-12-6|ft-transformer:model": 75
+      }
+    }
+  },
+  "summaries": {
+    "leakage": {
+      "split_sizes": {
+        "train_ids": 84,
+        "val_ids": 18,
+        "test_ids": 18
+      },
+      "missing_ids": [],
+      "exact_text_overlaps": [],
+      "exact_text_overlap_count": 0
+    },
+    "val": {
+      "n": 18,
+      "n_long_enough_for_finetuned": 5,
+      "service_rouge_all": {
+        "rouge1": 0.5004126486662199,
+        "rouge2": 0.21871214241674816,
+        "rougeL": 0.42900275990943093
+      },
+      "service_rouge_long_only": {
+        "rouge1": 0.4921511627906977,
+        "rouge2": 0.273150406504065,
+        "rougeL": 0.4803864569083448
+      },
+      "extractive_baseline_rouge_all": {
+        "rouge1": 0.4909829164544102,
+        "rouge2": 0.21139012650733388,
+        "rougeL": 0.41720699784537224
+      },
+      "extractive_baseline_rouge_long_only": {
+        "rouge1": 0.45820412682818273,
+        "rouge2": 0.24679114923017362,
+        "rougeL": 0.43792171347773345
+      },
+      "model_paths_used": {
+        "rules-sum-fallback:sshleifer/distilbart-cnn-12-6|ft-transformer:model": 13,
+        "ft-sum:t5-small|ft-transformer:model": 5
+      }
+    },
+    "test": {
+      "n": 18,
+      "n_long_enough_for_finetuned": 6,
+      "service_rouge_all": {
+        "rouge1": 0.5264591439931614,
+        "rouge2": 0.21408959038910075,
+        "rougeL": 0.48293735178715863
+      },
+      "service_rouge_long_only": {
+        "rouge1": 0.36409831998067294,
+        "rouge2": 0.10959392310198761,
+        "rougeL": 0.3076630885454415
+      },
+      "extractive_baseline_rouge_all": {
+        "rouge1": 0.5573170024240992,
+        "rouge2": 0.24295996489166827,
+        "rougeL": 0.5156604022148674
+      },
+      "extractive_baseline_rouge_long_only": {
+        "rouge1": 0.45667189527348645,
+        "rouge2": 0.1962050466096902,
+        "rougeL": 0.40583223982856786
+      },
+      "model_paths_used": {
+        "rules-sum-fallback:sshleifer/distilbart-cnn-12-6|ft-transformer:model": 12,
+        "ft-sum:t5-small|ft-transformer:model": 6
+      }
+    }
+  },
+  "training_recommendation": {
+    "category": {
+      "baseline_test_macro_f1": 0.8784834520318391,
+      "transformer_test_macro_f1": 0.9866518353726363,
+      "gain": 0.10816838334079726,
+      "decision": "promote_transformer"
+    },
+    "summaries": {
+      "transformer_test_rougeL_long_only": 0.3076630885454415,
+      "extractive_test_rougeL_long_only": 0.40583223982856786,
+      "gain": -0.09816915128312637,
+      "long_test_examples": 6,
+      "decision": "keep_extractive_or_collect_more_data"
+    }
+  }
+}

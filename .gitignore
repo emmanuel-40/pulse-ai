@@ -42,7 +42,14 @@ Thumbs.db
 # Logs
 *.log
 
-ml/artifacts/
+# Ignore trained binaries/checkpoints, but version small metrics and split reports.
+!ml/artifacts/
+ml/artifacts/*
+!ml/artifacts/evaluation.json
+!ml/artifacts/*/
+ml/artifacts/*/*
+!ml/artifacts/*/metrics.json
+!ml/artifacts/*/split.json
 ml/.cache/
 model-service/.venv/
 model-service/__pycache__/

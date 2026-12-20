@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import torch
 from datasets import Dataset
-from sklearn.metrics import accuracy_score, f1_score, precision_recall_fscore_support
+from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
     DataCollatorWithPadding,
+    EarlyStoppingCallback,
     Trainer,
     TrainingArguments,
     set_seed,
@@ -71,6 +71,7 @@ def main() -> None:
     label2id = {label: i for i, label in enumerate(labels)}
     id2label = {i: label for label, i in label2id.items()}
     split_rows = load_split(rows)
+    split_ids = json.loads(SPLIT_PATH.read_text(encoding="utf-8"))
 
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
 
@@ -95,7 +96,7 @@ def main() -> None:
         learning_rate=5e-5,
         per_device_train_batch_size=8,
         per_device_eval_batch_size=16,
-        num_train_epochs=6,
+        num_train_epochs=10,
         weight_decay=0.01,
         eval_strategy="epoch",
         save_strategy="epoch",
@@ -117,6 +118,7 @@ def main() -> None:
         processing_class=tokenizer,
         data_collator=DataCollatorWithPadding(tokenizer=tokenizer),
         compute_metrics=compute_metrics,
+        callbacks=[EarlyStoppingCallback(early_stopping_patience=2)],
     )
 
     trainer.train()
@@ -136,6 +138,9 @@ def main() -> None:
         "labels": labels,
         "label2id": label2id,
         "max_length": MAX_LENGTH,
+        "early_stopping_patience": 2,
+        "max_epochs": 10,
+        "split_sizes": {name: len(ids) for name, ids in split_ids.items()},
         "val_metrics": {k: float(v) for k, v in val_metrics.items() if isinstance(v, (int, float))},
         "test_metrics": {k: float(v) for k, v in test_metrics.items() if isinstance(v, (int, float))},
     }
