@@ -42,7 +42,8 @@ if ($LASTEXITCODE -ne 0) { throw "Backend image build failed." }
 & docker build -f "frontend\Dockerfile" -t "pulseai-frontend:local" .
 if ($LASTEXITCODE -ne 0) { throw "Frontend image build failed." }
 Write-Host "Building model image (torch + trained artifacts; may take a few minutes)..."
-& docker build -f "model-service\Dockerfile" -t "pulseai-model-service:local" .
+# Disable Buildx attestations: kind's importer can stall on OCI image indexes with extra manifests.
+& docker build --provenance=false --sbom=false -f "model-service\Dockerfile" -t "pulseai-model-service:local" .
 if ($LASTEXITCODE -ne 0) { throw "Model-service image build failed." }
 
 Write-Host "Loading images into kind..."
