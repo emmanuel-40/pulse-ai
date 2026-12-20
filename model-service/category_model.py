@@ -59,6 +59,6 @@ def predict_category(text: str) -> tuple[str | None, str | None]:
             if label:
                 return label, "sklearn-baseline:tfidf-logreg"
         except Exception:
-            logger.warning("Transformer category prediction failed", exc_info=True)
+            logger.warning("Baseline category prediction failed", exc_info=True)
 
     return None, None

@@ -127,7 +127,7 @@ The frontend image is built with `VITE_API_URL=http://127.0.0.1:8000`, which mat
 
 `model-service` uses its own image (`pulseai-model-service:local`) because it needs CPU PyTorch, `transformers`, `sentence-transformers`, and the trained files under `ml/artifacts/`. `setup.ps1` builds and loads it automatically.
 
-The ConfigMap sets `ANALYZER_ENGINE=hf`, so `/analyze` uses the fine-tuned summarizer and category transformer. Notes under 25 words still use extractive rules on purpose — that is a product decision, not a missing model. `/embed` serves real sentence-transformer vectors to the backend; the backend only falls back to hash vectors if the service is unreachable.
+The ConfigMap sets `ANALYZER_ENGINE=hf`, so `/analyze` uses the fine-tuned summarizer and category transformer. Notes under 25 words still use extractive rules on purpose — that is a product decision, not a missing model. Action-item and keyword extraction remain deterministic rules by design. `/embed` serves real sentence-transformer vectors to the backend; the backend only falls back to hash vectors if the service is unreachable.
 
 Verify the trained path:
 

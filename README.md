@@ -32,10 +32,10 @@ The UI shows product information only (no internal IDs/queue/provider internals)
 There are three separate model paths:
 
 - **Groq (remote):** chat answers and Whisper transcription. Used when `GROQ_API_KEY` is set; otherwise RAG uses its retrieval fallback.
-- **Model service (local, trained):** `model-service` serves `POST /analyze` and `POST /embed`. It loads the trained Hugging Face artifacts under `ml/artifacts/` from its dedicated image. `/analyze` uses the fine-tuned summarizer and category transformer; notes shorter than 25 words intentionally use extractive rules because generation does not help short text.
+- **Model service (local, trained):** `model-service` serves `POST /analyze` and `POST /embed`. It loads the trained Hugging Face artifacts under `ml/artifacts/` from its dedicated image. `/analyze` uses the fine-tuned summarizer and category transformer. Summaries for notes shorter than 25 words intentionally use extractive rules because generation does not help short text. Action-item and keyword extraction remain deterministic rules by design; no trained extraction model is included yet.
 - **Embeddings:** the backend calls `model-service/embed` for `sentence-transformers/all-MiniLM-L6-v2` vectors. If the service is unavailable it falls back to deterministic hash vectors so the API never breaks.
 
-Rules are a **safety fallback**, not the intended primary path. In the Kubernetes lab, `ANALYZER_ENGINE=hf` is set in the ConfigMap and the model-service image includes PyTorch/transformers plus the trained artifacts.
+Trained models are the intended primary path for summaries, categories, and embeddings. Rules are used for short-note summaries, action items/keywords, and as a safety fallback. In the Kubernetes lab, `ANALYZER_ENGINE=hf` is set in the ConfigMap and the model-service image includes PyTorch/transformers plus the trained artifacts.
 
 ## Tech stack
 
