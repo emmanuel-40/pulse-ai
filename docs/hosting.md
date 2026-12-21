@@ -144,7 +144,58 @@ If you want to spend nothing:
 
 This is demo-only. The trained model service is not removed, it is just not hosted on free infrastructure.
 
-## 7. Verify production
+## 7. Managed Kubernetes options
+
+`kind` is a local learning cluster. It is not a production host. To deploy the same manifests in the cloud, use a managed Kubernetes service.
+
+```mermaid
+flowchart TD
+  K["Existing kind manifests"] --> C{"Choose a cloud"}
+  C -->|"Google Cloud"| G["GKE Autopilot or Standard"]
+  C -->|"Azure"| A["AKS Free or Standard tier"]
+  C -->|"AWS"| E["EKS"]
+  C -->|"Small provider"| D["DigitalOcean, Civo, Linode"]
+
+  G --> P["Production overlay"]
+  A --> P
+  E --> P
+  D --> P
+
+  P --> R["Push images to a registry"]
+  P --> I["Add Ingress, DNS, TLS"]
+  P --> S["Use cloud secrets"]
+  P --> V["Use managed Postgres, Redis, Kafka"]
+  P --> M["Model service node with 4 GB+ RAM"]
+```
+
+| Platform | Good for | Cost note |
+|---|---|---|
+| GKE Autopilot | Easiest production Kubernetes, Google Cloud | One Autopilot or zonal cluster gets a monthly free-tier credit. Nodes and traffic still cost. |
+| GKE Standard | More control over nodes | One zonal cluster gets the free-tier credit. You manage node pools. |
+| AKS Free tier | Cheap experimentation on Azure | Control plane is free in the Free tier, nodes and resources still cost. No production SLA. |
+| AKS Standard | Production Azure workloads | Paid control plane with SLA, plus nodes. |
+| EKS | Production AWS workloads | Control plane is paid, about $0.10 per hour, plus nodes and networking. |
+| DigitalOcean, Civo, Linode | Simpler and often cheaper clusters | Usually no free cluster, but simpler pricing than the big clouds. |
+
+My recommendation for this project: **GKE Autopilot** if you want the least operations work, or **DigitalOcean Kubernetes** if you want simpler pricing. Use AKS or EKS if you already have Azure or AWS credits.
+
+What changes from kind to production:
+
+```text
+kind load docker-image              becomes  docker push to GHCR, ECR, GAR, ACR, or Docker Hub
+NodePort 30080                      becomes  Ingress + cert-manager + real domain
+local secret.yaml                   becomes  cloud secret manager or External Secrets
+local Postgres StatefulSet          becomes  managed Postgres with pgvector, or a tuned StatefulSet
+local PVC StorageClass              becomes  cloud block storage class
+local Kafka / Redpanda              becomes  managed Kafka or a durable outbox worker
+port-forward                        becomes  LoadBalancer or Ingress
+```
+
+The workload manifests themselves stay mostly the same. Create a production overlay under `infra/k8s/overlays/production/` and patch image names, ingress, storage class, replicas, and resource limits. Keep the existing base manifests as the learning reference.
+
+Official pricing references: [GKE free tier](https://cloud.google.com/kubernetes-engine/pricing), [AKS tiers](https://learn.microsoft.com/en-us/azure/aks/free-standard-pricing-tiers), [EKS pricing](https://aws.amazon.com/eks/pricing).
+
+## 8. Verify production
 
 ```text
 GET https://your-api.onrender.com/healthz
