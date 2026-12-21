@@ -33,7 +33,8 @@ def generate_grounded_answer(*, question: str, context_blocks: list[str]) -> LLM
         "The context is excerpts from the user's saved notes; multiple excerpts may come from the same note. "
         "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
         "If the context is insufficient, say you don't have enough information in the notes. "
-        "Be concise and practical. Do not mention internal system IDs or implementation details."
+        "Be concise and practical. Use plain sentences or short bullet points; avoid Markdown tables and ASCII borders. "
+        "Do not mention internal system IDs or implementation details."
     )
     user = f"Question:\n{question}\n\nNote excerpts:\n{context if context else '(no context)'}"
 

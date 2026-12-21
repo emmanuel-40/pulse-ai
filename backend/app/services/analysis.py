@@ -12,6 +12,7 @@ def get_note_analysis(db: Session, note_id) -> NoteAnalysis | None:
 
 def upsert_note_analysis(db: Session, note_id, analysis: dict) -> NoteAnalysis:
     row = get_note_analysis(db, note_id)
+    model_version = str(analysis.get("model_version", "unknown"))[:50]
     if row is None:
         row = NoteAnalysis(
             note_id=note_id,
@@ -19,7 +20,7 @@ def upsert_note_analysis(db: Session, note_id, analysis: dict) -> NoteAnalysis:
             action_items=list(analysis.get("action_items", []) or []),
             keywords=list(analysis.get("keywords", []) or []),
             category=str(analysis.get("category", "general")),
-            model_version=str(analysis.get("model_version", "unknown")),
+            model_version=model_version,
         )
         db.add(row)
     else:
@@ -27,6 +28,6 @@ def upsert_note_analysis(db: Session, note_id, analysis: dict) -> NoteAnalysis:
         row.action_items = list(analysis.get("action_items", []) or [])
         row.keywords = list(analysis.get("keywords", []) or [])
         row.category = str(analysis.get("category", "general"))
-        row.model_version = str(analysis.get("model_version", "unknown"))
+        row.model_version = model_version
     db.flush()
     return row

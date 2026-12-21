@@ -239,7 +239,7 @@ def process_event(
                 action_items=list(analysis["action_items"]),
                 keywords=list(analysis["keywords"]),
                 category=str(analysis["category"]),
-                model_version=str(analysis["model_version"]),
+                model_version=str(analysis["model_version"])[:50],
             )
         )
         db.commit()
