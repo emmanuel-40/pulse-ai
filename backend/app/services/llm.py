@@ -25,13 +25,17 @@ def generate_grounded_answer(*, question: str, context_blocks: list[str]) -> LLM
     if not api_key:
         return None
 
-    context = "\n\n".join(f"[Chunk {i+1}]\n{block}" for i, block in enumerate(context_blocks))
+    context = "\n\n".join(
+        f"[Excerpt {i+1} from a saved note]\n{block}" for i, block in enumerate(context_blocks)
+    )
     system = (
         "You are PulseAI, a helpful assistant. Answer ONLY using the provided note context. "
+        "The context is excerpts from the user's saved notes; multiple excerpts may come from the same note. "
+        "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
         "If the context is insufficient, say you don't have enough information in the notes. "
         "Be concise and practical. Do not mention internal system IDs or implementation details."
     )
-    user = f"Question:\n{question}\n\nNote context:\n{context if context else '(no context)'}"
+    user = f"Question:\n{question}\n\nNote excerpts:\n{context if context else '(no context)'}"
 
     def request() -> dict[str, Any]:
         response = httpx.post(
