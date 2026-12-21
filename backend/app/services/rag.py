@@ -160,7 +160,16 @@ def search_note_chunks(
     if not q:
         return []
 
-    # Semantic path (pgvector) when embeddings exist.
+    max_results = max(1, min(limit, 20))
+    matches: dict[tuple[UUID, int], ChunkMatch] = {}
+
+    def add(match: ChunkMatch) -> None:
+        key = (match.note_id, match.chunk_index)
+        current = matches.get(key)
+        if current is None or match.score > current.score:
+            matches[key] = match
+
+    # Semantic path (pgvector) for notes that already have embeddings.
     if settings.rag_enabled:
         active = embedder or get_embedder()
         try:
@@ -178,26 +187,25 @@ def search_note_chunks(
                     .join(Note, Note.id == NoteChunk.note_id)
                     .where(*filters)
                     .order_by(distance.asc(), NoteChunk.created_at.desc())
-                    .limit(max(1, min(limit, 20)))
+                    .limit(max_results)
                 ).all()
-                vector_matches = [
-                    ChunkMatch(
-                        note_id=chunk.note_id,
-                        chunk_index=chunk.chunk_index,
-                        content=chunk.content,
-                        score=round(max(0.0, 1.0 - float(dist)), 4),
+                for chunk, dist in rows:
+                    add(
+                        ChunkMatch(
+                            note_id=chunk.note_id,
+                            chunk_index=chunk.chunk_index,
+                            content=chunk.content,
+                            score=round(max(0.0, 1.0 - float(dist)), 4),
+                        )
                     )
-                    for chunk, dist in rows
-                ]
-                if vector_matches:
-                    return vector_matches
             except Exception:
                 try:
                     db.rollback()
                 except Exception:
                     pass
 
-    # Lexical fallback: match any meaningful token (natural-language friendly).
+    # Lexical path: still needed for notes whose embeddings are not ready, and
+    # for exact words the embedding model may not rank first.
     tokens = [t for t in re.findall(r"[a-zA-Z0-9']+", q.lower()) if len(t) > 2]
     like_terms = tokens[:8] or [q.lower()]
     conditions = []
@@ -215,19 +223,17 @@ def search_note_chunks(
         .order_by(NoteChunk.created_at.desc())
         .limit(200)
     )
-    rows = list(db.scalars(stmt).all())
-    scored = [
-        ChunkMatch(
-            note_id=row.note_id,
-            chunk_index=row.chunk_index,
-            content=row.content,
-            score=round(_lexical_score(q, row.content), 4),
+    for row in db.scalars(stmt).all():
+        add(
+            ChunkMatch(
+                note_id=row.note_id,
+                chunk_index=row.chunk_index,
+                content=row.content,
+                score=round(_lexical_score(q, row.content), 4),
+            )
         )
-        for row in rows
-    ]
-    scored.sort(key=lambda item: (item.score, -item.chunk_index), reverse=True)
-    filtered = [item for item in scored if item.score > 0]
-    return (filtered or scored)[: max(1, min(limit, 20))]
+
+    return sorted(matches.values(), key=lambda item: (item.score, -item.chunk_index), reverse=True)[:max_results]
 
 
 def _build_grounded_fallback_answer(question: str, matches: list[ChunkMatch]) -> str:

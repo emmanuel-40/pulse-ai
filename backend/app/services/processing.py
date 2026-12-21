@@ -16,6 +16,7 @@ from app.services.broker import Broker, BrokerMessage
 from app.services.cache import Cache, safe_invalidate
 from app.services.model_client import analyze_note
 from app.services.outbox import enqueue_note_created
+from app.services.rag import sync_note_chunks
 
 MODEL_VERSION = "local-rules-v1"
 
@@ -243,6 +244,14 @@ def process_event(
             )
         )
         db.commit()
+
+        # Make the note searchable as soon as it is processed. The request path
+        # writes unembedded chunks to stay fast; the worker fills embeddings here.
+        try:
+            sync_note_chunks(db, note)
+            db.commit()
+        except Exception:  # noqa: BLE001 - searchability must not fail note processing
+            db.rollback()
 
         changed = _set_note_status(
             db,

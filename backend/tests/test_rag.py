@@ -38,6 +38,27 @@ def test_search_chunks_returns_empty_for_blank_query(db_session, user) -> None:
     assert search_note_chunks(db_session, "   ", owner_id=user.id, limit=5) == []
 
 
+def test_search_combines_semantic_and_lexical_matches(db_session, monkeypatch, user) -> None:
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    _use_hash_embedder(monkeypatch)
+    from app.models.note import Note
+
+    indexed = Note(owner_id=user.id, title="Old", content="Quarterly revenue report was published.", source_type="text")
+    unindexed = Note(owner_id=user.id, title="New", content="Tomorrow we have a meeting by 7am for Java roles.", source_type="text")
+    db_session.add_all([indexed, unindexed])
+    db_session.flush()
+    from app.models.note_chunk import NoteChunk
+    from uuid import uuid4
+
+    db_session.add(NoteChunk(id=uuid4(), note_id=indexed.id, chunk_index=0, content=indexed.content, embedding=[0.1] * 384))
+    db_session.add(NoteChunk(id=uuid4(), note_id=unindexed.id, chunk_index=0, content=unindexed.content, embedding=None))
+    db_session.commit()
+
+    matches = search_note_chunks(db_session, "meeting time", owner_id=user.id, limit=5)
+    assert matches
+    assert any(m.note_id == unindexed.id for m in matches), "keyword match on unwindexed note must be returned"
+
+
 def test_rag_search_endpoint(client, db_session, cache, monkeypatch, user) -> None:
     monkeypatch.setattr(settings, "rag_enabled", True)
     _use_hash_embedder(monkeypatch)
