@@ -18,22 +18,35 @@ class LLMResult:
     provider: str
 
 
-def _chat(*, api_key: str, system: str, user: str, temperature: float = 0.2) -> dict[str, Any] | None:
-    """Call the chat-completions API. Returns parsed JSON or None on failure."""
+def _chat(
+    *,
+    api_key: str,
+    system: str,
+    user: str,
+    temperature: float = 0.2,
+    json_mode: bool = False,
+) -> dict[str, Any] | None:
+    """Call the chat-completions API. Returns parsed JSON or None on failure.
+
+    JSON mode is opt-in because Groq requires the word "json" in the prompt
+    when it is enabled, and plain answers should not be forced into JSON.
+    """
 
     def request() -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": settings.groq_model,
+            "temperature": temperature,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
         response = httpx.post(
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": settings.groq_model,
-                "temperature": temperature,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-            },
+            json=payload,
             timeout=12.0,
         )
         response.raise_for_status()
@@ -153,7 +166,7 @@ def plan_agent_action(
     )
     user = f"Request:\n{request}\n\nRecent conversation:\n{history_text or '(none)'}"
 
-    data = _chat(api_key=api_key, system=system, user=user, temperature=0.0)
+    data = _chat(api_key=api_key, system=system, user=user, temperature=0.0, json_mode=True)
     for content in _contents(data):
         parsed = _json_object(content)
         if parsed is not None:
