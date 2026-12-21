@@ -24,7 +24,7 @@ The UI shows product information only (no internal IDs/queue/provider internals)
 - **Voice notes:** `POST /api/notes/transcribe` transcribes uploaded/recorded audio via Groq Whisper; transcript is editable before saving. Audio is not stored.
 - **Async pipeline:** transactional outbox + worker, retries/backoff, dedupe/atomic claim, DLQ handling, and automatic recovery of notes left in `processing` after a worker crash or failed status update.
 - **RAG/Ask:** pgvector chunk storage + semantic/lexical retrieval, grounded Q&A (`/api/rag/search`, `/api/rag/ask`) with Groq when configured and retrieval fallback otherwise.
-- **Agent:** LangGraph `plan -> tool -> answer -> guardrail` with allowlisted tools (`search_notes`, `recent_notes`).
+- **Agent:** LangGraph `plan -> tool -> (retry) -> answer -> guardrail`. the planner can optionally use Groq JSON planning (`AGENT_LLM_PLANNER=true`; extra API call, off by default for free tiers) with a rule-based fallback, tools are allowlisted (`search_notes`, `recent_notes`), an empty first retrieval retries with the other tool, and short conversation memory (cached per user, TTL-based) helps follow-up questions. Memory is used only to understand the question; all facts still come from saved notes. Configurable via `AGENT_LLM_PLANNER`, `AGENT_MAX_TOOL_STEPS`, `AGENT_MEMORY_ENABLED`, `AGENT_MEMORY_TTL_SECONDS`.
 - **Frontend:** React + TypeScript + Vite + Tailwind + TanStack Query + Zod.
 
 ### Model/AI behavior (important)
@@ -125,6 +125,25 @@ npm run build
 ## Demo limits / abuse protection
 
 This is a public portfolio demo. Per-user daily limits are enforced for notes, ask, agent, reindex, and voice transcription. Auth endpoints (`register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `reset-password`) use fixed-window rate limits per IP **and** per email (configurable via `AUTH_*_LIMIT` / `AUTH_*_WINDOW_SECONDS`), returning `429` with a friendly message and `Retry-After`. Global demo caps (e.g. shared daily AI/email quotas with a friendly "try again tomorrow" message) are planned to further protect free-tier API usage.
+
+## Free-tier hosting map (honest 2026 reality)
+
+A free public demo is possible, but **not every component has a free home**:
+
+| Component | Free option | Caveat |
+|---|---|---|
+| Vite/React frontend | Vercel Hobby | Personal/non-commercial use only; cold builds and bandwidth limits apply. |
+| FastAPI backend | One Render free web service | 0.1 CPU / 512 MB, sleeps after inactivity, no persistent disk. |
+| Postgres + pgvector | Neon Free | 1 GB storage/project, 100 CU-hours/month; enable `vector`. Render free DB expires after 30 days. |
+| Redis | Upstash Free | 250 MB / 500K commands per month; use for cache, quotas, rate limits, and agent memory. |
+| Queue/jobs | Postgres outbox in web process | Set `INPROCESS_WORKER_ENABLED=true` and `EVENT_BROKER=memory`. No separate free Render worker and no always-free managed Kafka. |
+| AI chat | Groq `openai/gpt-oss-20b` | Free tier is rate-limited (~10 RPM / 100 RPD per docs); check your dashboard. |
+| Email | Brevo Free | 300 emails/day. |
+| Model service | Not free | The CPU/torch image with ~3.4 GB HF artifacts does not fit free tiers. Keep it local or mock `/analyze` + `/embed` (rules/hash fallback). |
+
+Recommended free setup: Vercel → Render → Neon → Upstash → Groq → Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and no hosted model-service. The kind lab remains the full-fidelity reference architecture.
+
+Official limit docs: [Vercel](https://vercel.com/docs/limits), [Render](https://render.com/docs/free), [Neon](https://neon.com/docs/introduction/plans), [Upstash](https://upstash.com/pricing/redis.md), [Groq](https://console.groq.com/docs/rate-limits), [Brevo](https://help.brevo.com/hc/en-us/articles/208580669-What-are-the-limits-of-the-Free-plan).
 
 ## Local Kubernetes lab (learning)
 

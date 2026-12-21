@@ -94,4 +94,5 @@ class AgentRunResponse(BaseModel):
     provider: str
     model: str | None = None
     tool_used: str
+    tools_used: list[str] = []
     sources: list[str]

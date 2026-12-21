@@ -96,6 +96,7 @@ export const agentRunResponseSchema = z.object({
   provider: z.string(),
   model: z.string().nullable().optional(),
   tool_used: z.string(),
+  tools_used: z.array(z.string()).optional(),
   sources: z.array(z.string()),
 });
 export type AgentRunResponse = z.infer<typeof agentRunResponseSchema>;

@@ -1,5 +1,7 @@
 ﻿from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,10 +18,78 @@ class LLMResult:
     provider: str
 
 
-def generate_grounded_answer(*, question: str, context_blocks: list[str]) -> LLMResult | None:
+def _chat(*, api_key: str, system: str, user: str, temperature: float = 0.2) -> dict[str, Any] | None:
+    """Call the chat-completions API. Returns parsed JSON or None on failure."""
+
+    def request() -> dict[str, Any]:
+        response = httpx.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": settings.groq_model,
+                "temperature": temperature,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            },
+            timeout=12.0,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    try:
+        return retry_call(
+            request,
+            attempts=2,
+            base_delay=0.25,
+            max_delay=1.0,
+            should_retry=is_transient_http_error,
+        )
+    except Exception:  # noqa: BLE001 - LLM is optional; callers fall back safely
+        return None
+
+
+def _contents(data: dict[str, Any] | None) -> list[str]:
+    if not data:
+        return []
+    try:
+        choices = data.get("choices") or []
+        contents = [str((c.get("message") or {}).get("content") or "").strip() for c in choices]
+        return [c for c in contents if c]
+    except Exception:  # noqa: BLE001 - malformed provider response
+        return []
+
+
+def _json_object(text: str) -> dict[str, Any] | None:
+    """Best-effort JSON object parse (handles fenced or noisy model output)."""
+    try:
+        value = json.loads(text)
+        return value if isinstance(value, dict) else None
+    except Exception:
+        pass
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if match:
+        try:
+            value = json.loads(match.group(0))
+            return value if isinstance(value, dict) else None
+        except Exception:
+            return None
+    return None
+
+
+def generate_grounded_answer(
+    *,
+    question: str,
+    context_blocks: list[str],
+    history: list[dict[str, str]] | None = None,
+) -> LLMResult | None:
     """Generate an answer using Groq when configured.
 
     Returns None when LLM is unavailable/misconfigured so caller can fall back safely.
+    `history` is short conversation context for follow-ups; facts must still come
+    from the note excerpts, not from the chat history.
     """
     api_key = (settings.groq_api_key or "").strip()
     if not api_key:
@@ -33,47 +103,59 @@ def generate_grounded_answer(*, question: str, context_blocks: list[str]) -> LLM
         "The context is excerpts from the user's saved notes; multiple excerpts may come from the same note. "
         "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
         "If the context is insufficient, say you don't have enough information in the notes. "
+        "Use recent conversation only to understand follow-up questions, never as a source of facts. "
         "Be concise and practical. Use plain sentences or short bullet points; avoid Markdown tables and ASCII borders. "
         "Do not mention internal system IDs or implementation details."
     )
-    user = f"Question:\n{question}\n\nNote excerpts:\n{context if context else '(no context)'}"
+    history_text = "\n".join(
+        f"{turn.get('role', 'user')}: {turn.get('content', '')[:300]}"
+        for turn in (history or [])[-6:]
+    )
+    user = (
+        f"Question:\n{question}\n\n"
+        f"Recent conversation (for context only):\n{history_text or '(none)'}\n\n"
+        f"Note excerpts:\n{context if context else '(no context)'}"
+    )
 
-    def request() -> dict[str, Any]:
-        response = httpx.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": settings.groq_model,
-                "temperature": 0.2,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-            },
-            timeout=12.0,
-        )
-        response.raise_for_status()
-        return response.json()
-
-    try:
-        data = retry_call(
-            request,
-            attempts=2,
-            base_delay=0.25,
-            max_delay=1.0,
-            should_retry=is_transient_http_error,
-        )
-    except Exception:  # noqa: BLE001 - LLM is optional; RAG should still respond
-        return None
-
-    try:
-        choices = data.get("choices") or []
-        message = choices[0].get("message") or {}
-        answer = str(message.get("content") or "").strip()
-        model = str(data.get("model") or settings.groq_model)
-    except Exception:  # noqa: BLE001 - malformed provider response
-        return None
-
+    data = _chat(api_key=api_key, system=system, user=user, temperature=0.2)
+    answer = next(iter(_contents(data)), "")
     if not answer:
         return None
+    model = str((data or {}).get("model") or settings.groq_model)
     return LLMResult(answer=answer, model=model, provider="groq")
+
+
+def plan_agent_action(
+    *,
+    request: str,
+    history: list[dict[str, str]] | None = None,
+) -> dict[str, Any] | None:
+    """LLM planner: choose one tool and its arguments for the current request.
+
+    Returns a small validated-by-caller dict, or None so callers can fall back to rules.
+    This is intentionally one tool decision at a time; the graph loop handles chaining.
+    """
+    api_key = (settings.groq_api_key or "").strip()
+    if not api_key or not settings.agent_llm_planner:
+        return None
+
+    history_text = "\n".join(
+        f"{turn.get('role', 'user')}: {turn.get('content', '')[:300]}"
+        for turn in (history or [])[-6:]
+    )
+    system = (
+        "You are the planner for a personal notes assistant. Choose exactly one next tool: "
+        "'search_notes' to find note excerpts by topic, or 'recent_notes' to list newest notes. "
+        "Use 'recent_notes' only for requests like show/list/recent/latest notes. "
+        "Return JSON only: {\"tool\": \"search_notes|recent_notes\", \"query\": string|null, \"limit\": 1-5}. "
+        "For 'search_notes', use the user's actual question as query, resolving follow-ups "
+        "using recent conversation. Never invent notes or facts."
+    )
+    user = f"Request:\n{request}\n\nRecent conversation:\n{history_text or '(none)'}"
+
+    data = _chat(api_key=api_key, system=system, user=user, temperature=0.0)
+    for content in _contents(data):
+        parsed = _json_object(content)
+        if parsed is not None:
+            return parsed
+    return None

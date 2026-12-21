@@ -53,6 +53,18 @@ class Settings(BaseSettings):
     daily_reindex_limit: int = 10
     daily_transcribe_limit: int = 20
 
+    # Agent upgrades. LLM planning costs an extra Groq call per agent request,
+    # so it is opt-in for free-tier deployments; rules are the safe default.
+    agent_llm_planner: bool = False
+    agent_max_tool_steps: int = 2
+    agent_memory_enabled: bool = True
+    agent_memory_ttl_seconds: int = 900
+
+    # Free-tier demo: run the outbox/event poller inside the web process because
+    # no always-free separate worker exists on common hosts. Keep off in k8s.
+    inprocess_worker_enabled: bool = False
+    inprocess_worker_interval_seconds: float = 1.0
+
     # Kafka (local Redpanda when available; Aiven in cloud)
     event_broker: str = "kafka"
     kafka_bootstrap_servers: str = "localhost:19092"

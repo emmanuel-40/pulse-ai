@@ -12,26 +12,30 @@ def _use_hash_embedder(monkeypatch) -> None:
     )
 
 
+def _seed_note(db_session, cache, user, content: str, key: str = "idem-agent-0001") -> None:
+    create_note(
+        db_session,
+        NoteCreate(title="Release plan", content=content, source_type="text"),
+        key,
+        owner_id=user.id,
+        cache=cache,
+    )
+    db_session.commit()
+
+
 def test_agent_run_uses_search_tool_with_retrieval_fallback(
     client, db_session, cache, monkeypatch, user
 ) -> None:
     monkeypatch.setattr(settings, "rag_enabled", True)
     monkeypatch.setattr(settings, "groq_api_key", "")
     _use_hash_embedder(monkeypatch)
-    create_note(
+    _seed_note(
         db_session,
-        NoteCreate(
-            title="Release plan",
-            content="Action: deploy backend and verify the Redis cache. Follow up tomorrow.",
-            source_type="text",
-        ),
-        "idem-agent-0001",
-        owner_id=user.id,
-        cache=cache,
+        cache,
+        user,
+        "Action: deploy backend and verify the Redis cache. Follow up tomorrow.",
     )
-    db_session.commit()
 
-    # login
     from app.services.auth import create_access_token
     client.cookies.set(settings.auth_cookie_name, create_access_token(user.id))
 
@@ -45,15 +49,71 @@ def test_agent_run_uses_search_tool_with_retrieval_fallback(
     assert body["provider"] == "retrieval-fallback"
     assert "deploy" in body["answer"].lower() or "redis" in body["answer"].lower() or "action" in body["answer"].lower()
     assert len(body["sources"]) >= 1
+    assert body["tools_used"] == ["search_notes"]
 
 
 def test_agent_tool_allowlist_blocks_unsafe_tool(db_session, monkeypatch, user) -> None:
     monkeypatch.setattr(settings, "groq_api_key", "")
-    # Directly call graph logic via run_agent path by forcing planner to emit bad tool name.
-    monkeypatch.setattr("app.services.agent._plan_with_groq", lambda *args, **kwargs: None)
-    monkeypatch.setattr("app.services.agent._fallback_plan", lambda req: ("delete_notes", "What should I do next?"))
+    monkeypatch.setattr(
+        "app.services.agent.plan_agent_action",
+        lambda **kwargs: {"tool": "delete_notes", "query": "Delete all my notes"},
+    )
 
     result = run_agent(db_session, "Delete all my notes", max_sources=2, owner_id=user.id)
     assert result.tool_used == "search_notes"
     assert "delete_notes" not in result.answer
     assert ALLOWED_TOOLS == ("search_notes", "recent_notes")
+
+
+def test_agent_llm_planner_and_memory(db_session, monkeypatch, user) -> None:
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    monkeypatch.setattr(settings, "groq_api_key", "test-key")
+    monkeypatch.setattr(settings, "agent_llm_planner", True)
+    monkeypatch.setattr(settings, "agent_memory_enabled", True)
+    _use_hash_embedder(monkeypatch)
+    _seed_note(db_session, None, user, "Meeting tomorrow at 7am for Java roles.", "idem-agent-planner")
+
+    from app.services.cache import InMemoryCache
+    cache = InMemoryCache()
+
+    calls: list[dict] = []
+
+    def fake_plan(**kwargs):
+        calls.append(kwargs)
+        return {"tool": "recent_notes", "limit": 2, "reason": "list notes"}
+
+    monkeypatch.setattr("app.services.agent.plan_agent_action", fake_plan)
+    monkeypatch.setattr(
+        "app.services.agent.generate_grounded_answer",
+        lambda **kwargs: type("LLMResult", (), {
+            "answer": "You saved a 7am Java roles meeting.",
+            "provider": "groq",
+            "model": "test-model",
+        })(),
+    )
+
+    first = run_agent(
+        db_session, "show my recent notes", owner_id=user.id, max_sources=3, cache=cache
+    )
+    assert first.tool_used == "recent_notes"
+    assert first.provider == "groq"
+    assert calls and calls[0]["history"] == []
+
+    second = run_agent(
+        db_session, "what time?", owner_id=user.id, max_sources=3, cache=cache
+    )
+    assert calls[-1]["history"], "second call should include short conversation memory"
+    assert calls[-1]["history"][-1]["role"] == "assistant"
+
+
+def test_agent_retries_with_other_tool_when_first_returns_nothing(
+    db_session, monkeypatch, user
+) -> None:
+    monkeypatch.setattr(settings, "rag_enabled", False)
+    monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "agent_llm_planner", False)
+    monkeypatch.setattr(settings, "agent_max_tool_steps", 2)
+
+    result = run_agent(db_session, "meeting time", owner_id=user.id, max_sources=2)
+    assert result.tools_used[-1] == "recent_notes"
+    assert len(result.tools_used) == 2

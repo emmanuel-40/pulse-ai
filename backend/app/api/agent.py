@@ -25,12 +25,19 @@ def run_agent_endpoint(
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)
 
-    result = run_agent(db, payload.request, owner_id=current_user.id, max_sources=payload.max_sources)
+    result = run_agent(
+        db,
+        payload.request,
+        owner_id=current_user.id,
+        max_sources=payload.max_sources,
+        cache=cache,
+    )
     return AgentRunResponse(
         request=payload.request.strip(),
         answer=result.answer,
         provider=result.provider,
         model=result.model,
         tool_used=result.tool_used,
+        tools_used=result.tools_used,
         sources=result.sources,
     )
