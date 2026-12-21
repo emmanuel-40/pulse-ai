@@ -71,15 +71,30 @@ def _sanitize_context(text: str) -> str:
     return _UUID_RE.sub("[note]", re.sub(r"\s+", " ", text)).strip()
 
 
-def _fallback_plan(request: str, *, max_sources: int, follow_up: bool = False) -> AgentPlan:
+def _fallback_plan(
+    request: str,
+    *,
+    max_sources: int,
+    history: list[dict[str, str]] | None = None,
+) -> AgentPlan:
     q = request.strip()
     lowered = q.lower()
     if any(marker in lowered for marker in RECENT_MARKERS):
         return AgentPlan(tool="recent_notes", limit=max_sources, source="rules")
-    if follow_up and len(q.split()) <= 5:
-        # "what time?", "and the place?" -> recent notes are the safest grounding.
-        return AgentPlan(tool="recent_notes", limit=max_sources, source="rules")
-    return AgentPlan(tool="search_notes", query=q, limit=max_sources, source="rules")
+
+    query = q
+    if history and len(q.split()) <= 5:
+        # Follow-up like "what time?" should search with the earlier topic,
+        # not simply return the newest note.
+        previous_next = [
+            str(turn.get("content", "")).strip()
+            for turn in history
+            if turn.get("role") == "user" and str(turn.get("content", "")).strip()
+        ]
+        if previous_next:
+            query = f"{previous_next[-1]} {q}".strip()
+
+    return AgentPlan(tool="search_notes", query=query, limit=max_sources, source="rules")
 
 
 def _plan_request(
@@ -98,7 +113,7 @@ def _plan_request(
             return candidate
         except (ValidationError, ValueError):
             pass
-    return _fallback_plan(request, max_sources=max_sources, follow_up=bool(history))
+    return _fallback_plan(request, max_sources=max_sources, history=history)
 
 
 def _tool_search_notes(db: Session, *, owner_id: UUID, query: str, limit: int) -> list[str]:

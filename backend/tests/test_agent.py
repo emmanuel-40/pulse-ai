@@ -106,6 +106,21 @@ def test_agent_llm_planner_and_memory(db_session, monkeypatch, user) -> None:
     assert calls[-1]["history"][-1]["role"] == "assistant"
 
 
+def test_followup_search_uses_previous_topic(monkeypatch, user) -> None:
+    from app.services.agent import _fallback_plan
+
+    plan = _fallback_plan(
+        "what time?",
+        max_sources=3,
+        history=[
+            {"role": "user", "content": "meeting time"},
+            {"role": "assistant", "content": "7 am tomorrow"},
+        ],
+    )
+    assert plan.tool == "search_notes"
+    assert "meeting time" in (plan.query or "")
+
+
 def test_agent_retries_with_other_tool_when_first_returns_nothing(
     db_session, monkeypatch, user
 ) -> None:
