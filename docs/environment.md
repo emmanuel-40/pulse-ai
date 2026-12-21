@@ -184,7 +184,8 @@ Production values are set in the hosting platform’s environment/secret setting
 
 ### Hugging Face Spaces (model service)
 - Paid PRO/Team/Enterprise workspaces can host Docker Spaces with the trained artifacts.
-- Free personal accounts cannot reliably run this CPU/torch image. For a free demo, keep `model-service` local or expose mock `/analyze` and `/embed` endpoints so the rules and hash-vector fallbacks remain active.
+- Free personal accounts cannot reliably run this CPU/torch image. For a **free demo only**, keep `model-service` local or expose mock `/analyze` and `/embed` endpoints so the rules and hash-vector fallbacks remain active.
+- For **production**, deploy `model-service` as a normal paid container with at least 4 GB RAM. Set `MODEL_SERVICE_URL` to its internal URL. It is a required service, not a missing feature.
 
 ### Free-tier demo profile
 
@@ -196,6 +197,19 @@ RAG_ENABLED=true
 ```
 
 Use Neon Free for Postgres with `vector`, Upstash Free for Redis, Vercel Hobby for the frontend, one Render free web service for the API, Groq for chat and Whisper, and Brevo for email. There is no free always-on worker and no free managed Kafka in this setup.
+
+### Production profile
+
+Production keeps every component hosted, including `model-service`:
+
+```env
+EVENT_BROKER=kafka
+INPROCESS_WORKER_ENABLED=false
+MODEL_SERVICE_URL=https://model-service.internal
+AGENT_LLM_PLANNER=true
+```
+
+The worker runs as its own service, the broker is managed or a durable Postgres outbox, and `model-service` runs from `model-service/Dockerfile` with `ml/artifacts/` included. Good hosts are Render paid, Railway, Fly.io, Cloud Run, AWS ECS, or a paid Hugging Face Docker Space.
 
 ### UptimeRobot
 - Ping `https://your-api.onrender.com/healthz` (or `/readyz` depending on what you want to monitor).

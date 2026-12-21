@@ -95,7 +95,7 @@ The planner can use Groq JSON planning when `AGENT_LLM_PLANNER=true`. By default
 There are three separate model paths:
 
 - **Groq (remote):** chat answers and Whisper transcription. Used when `GROQ_API_KEY` is set; otherwise RAG uses its retrieval fallback.
-- **Model service (local, trained):** `model-service` serves `POST /analyze` and `POST /embed`. It loads the trained Hugging Face artifacts under `ml/artifacts/` from its dedicated image. `/analyze` serves the fine-tuned category transformer and a fine-tuned T5 summarizer for long notes. The category transformer is promoted because it clearly beats the baseline on held-out test data. The summarizer is a working fine-tuning demo: its sealed test ROUGE-L does not beat the extractive baseline yet, so do not treat it as production-quality. Summaries for notes shorter than 25 words intentionally use extractive rules. Action-item and keyword extraction remain deterministic rules by design; no trained extraction model is included yet.
+- **Model service (dedicated trained service):** `model-service` serves `POST /analyze` and `POST /embed`. It loads the trained Hugging Face artifacts under `ml/artifacts/` from its dedicated image. `/analyze` serves the fine-tuned category transformer and a fine-tuned T5 summarizer for long notes. The category transformer is promoted because it clearly beats the baseline on held-out test data. The summarizer is a working fine-tuning demo: its sealed test ROUGE-L does not beat the extractive baseline yet, so do not treat it as production-quality. Summaries for notes shorter than 25 words intentionally use extractive rules. Action-item and keyword extraction remain deterministic rules by design; no trained extraction model is included yet.
 - **Embeddings:** the backend calls `model-service/embed` for `sentence-transformers/all-MiniLM-L6-v2` vectors. If the service is unavailable it falls back to deterministic hash vectors so the API never breaks.
 
 The category transformer and pretrained embeddings are the primary learned paths. The summarizer is loaded and versioned but remains a demo until more real reference summaries improve held-out ROUGE. Rules are used for short-note summaries, action items/keywords, and as a safety fallback. In the Kubernetes lab, `ANALYZER_ENGINE=hf` is set in the ConfigMap and the model-service image includes PyTorch/transformers plus the trained artifacts. Full validation/test numbers are in `ml/README.md` and `ml/artifacts/evaluation.json`.
@@ -200,7 +200,7 @@ flowchart LR
   R --> U[("Upstash Free<br/>Redis")]
   R --> G["Groq<br/>chat + Whisper"]
   R --> B["Brevo<br/>email codes"]
-  LOCAL["Local only<br/>model service"] -. optional .-> R
+  LOCAL["Free demo only<br/>local or mocked model service"] -. optional .-> R
 ```
 
 | Component | Free option | Caveat |
@@ -212,9 +212,28 @@ flowchart LR
 | Queue/jobs | Postgres outbox in web process | Set `INPROCESS_WORKER_ENABLED=true` and `EVENT_BROKER=memory`. No separate free Render worker and no always-free managed Kafka. |
 | AI chat | Groq `openai/gpt-oss-20b` | Free tier is rate-limited (~10 RPM / 100 RPD per docs); check your dashboard. |
 | Email | Brevo Free | 300 emails/day. |
-| Model service | Not free | The CPU/torch image with ~3.4 GB HF artifacts does not fit free tiers. Keep it local or mock `/analyze` + `/embed` (rules/hash fallback). |
+| Model service | Not free | The CPU/torch image with ~3.4 GB HF artifacts does not fit free tiers. For the free demo only, run it locally or mock `/analyze` + `/embed`. **In production it is a normal hosted service, not a missing component.** |
 
-Recommended free setup: Vercel → Render → Neon → Upstash → Groq → Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and no hosted model-service. The kind lab remains the full-fidelity reference architecture.
+Recommended free setup: Vercel → Render → Neon → Upstash → Groq → Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and a local or mocked model service. The kind lab remains the full-fidelity reference architecture.
+
+### Production: every component is hosted
+
+Free tier is a demo constraint, not the product design. A production deployment keeps all components, including the model service:
+
+```mermaid
+flowchart LR
+  FE["Vercel / CDN<br/>frontend"] --> API["Render / Cloud Run / ECS<br/>FastAPI backend"]
+  API --> PG[("Managed Postgres<br/>pgvector")]
+  API --> RD[("Managed Redis")]
+  API --> Q[("Managed Kafka<br/>or Postgres outbox")]
+  Q --> W["Worker service"]
+  W --> MS["Model service<br/>paid container, 4 GB+ RAM"]
+  API --> MS
+  API --> G["Groq"]
+  API --> B["Brevo"]
+```
+
+The model service is deployed from `model-service/Dockerfile` with `ml/artifacts/` baked in. Set `MODEL_SERVICE_URL` on the backend and worker to its internal service URL. Suitable hosts include Render paid web service, Railway, Fly.io, Cloud Run, AWS ECS, or a paid Hugging Face Docker Space. The kind manifests show the same service shape you would adapt for a real cluster.
 
 Official limit docs: [Vercel](https://vercel.com/docs/limits), [Render](https://render.com/docs/free), [Neon](https://neon.com/docs/introduction/plans), [Upstash](https://upstash.com/pricing/redis.md), [Groq](https://console.groq.com/docs/rate-limits), [Brevo](https://help.brevo.com/hc/en-us/articles/208580669-What-are-the-limits-of-the-Free-plan).
 
