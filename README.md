@@ -235,6 +235,13 @@ flowchart LR
 
 The model service is deployed from `model-service/Dockerfile` with `ml/artifacts/` baked in. Set `MODEL_SERVICE_URL` on the backend and worker to its internal service URL. Suitable hosts include Render paid web service, Railway, Fly.io, Cloud Run, AWS ECS, or a paid Hugging Face Docker Space. The kind manifests show the same service shape you would adapt for a real cluster.
 
+Important hosting clarifications:
+
+- A second free Render account does **not** help. Each free web service is still 0.1 CPU / 512 MB RAM, which cannot load this image.
+- Render free tier is for the demo API, not the trained model service. Use a paid Render service with at least 4 GB RAM for the model service.
+- Hugging Face free personal accounts can host **Static Spaces** only. Docker and Gradio compute Spaces require PRO, Team, or Enterprise. Our FastAPI model service is a Docker compute service, so it needs a paid Hugging Face plan there.
+- Prefer the same paid Render account for backend, worker, and model service. That keeps private networking and secrets simple. A different account is possible, but you would expose a public URL and should add authentication.
+
 Official limit docs: [Vercel](https://vercel.com/docs/limits), [Render](https://render.com/docs/free), [Neon](https://neon.com/docs/introduction/plans), [Upstash](https://upstash.com/pricing/redis.md), [Groq](https://console.groq.com/docs/rate-limits), [Brevo](https://help.brevo.com/hc/en-us/articles/208580669-What-are-the-limits-of-the-Free-plan).
 
 ## Local Kubernetes lab (learning)

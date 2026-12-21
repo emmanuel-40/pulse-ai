@@ -184,7 +184,8 @@ Production values are set in the hosting platform’s environment/secret setting
 
 ### Hugging Face Spaces (model service)
 - Paid PRO/Team/Enterprise workspaces can host Docker Spaces with the trained artifacts.
-- Free personal accounts cannot reliably run this CPU/torch image. For a **free demo only**, keep `model-service` local or expose mock `/analyze` and `/embed` endpoints so the rules and hash-vector fallbacks remain active.
+- Free personal accounts can host Static Spaces only. Docker and Gradio compute Spaces require PRO, Team, or Enterprise. Our FastAPI model service is a Docker compute service, so Hugging Face hosting is paid.
+- For a **free demo only**, keep `model-service` local or expose mock `/analyze` and `/embed` endpoints so the rules and hash-vector fallbacks remain active.
 - For **production**, deploy `model-service` as a normal paid container with at least 4 GB RAM. Set `MODEL_SERVICE_URL` to its internal URL. It is a required service, not a missing feature.
 
 ### Free-tier demo profile
@@ -210,6 +211,8 @@ AGENT_LLM_PLANNER=true
 ```
 
 The worker runs as its own service, the broker is managed or a durable Postgres outbox, and `model-service` runs from `model-service/Dockerfile` with `ml/artifacts/` included. Good hosts are Render paid, Railway, Fly.io, Cloud Run, AWS ECS, or a paid Hugging Face Docker Space.
+
+Do not put the model service on Render free. A second free Render account does not change the limit: every free web service is still 0.1 CPU and 512 MB RAM. Use one paid Render service with at least 4 GB RAM, preferably in the same account as the API so private networking and secrets stay simple.
 
 ### UptimeRobot
 - Ping `https://your-api.onrender.com/healthz` (or `/readyz` depending on what you want to monitor).
