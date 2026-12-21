@@ -78,6 +78,45 @@ flowchart TD
 
 The planner can use Groq JSON planning when `AGENT_LLM_PLANNER=true`. By default it uses rules to avoid an extra API call on free tiers. Either way, tools are allowlisted and facts come only from saved notes.
 
+### Repository map
+
+```mermaid
+flowchart TB
+  subgraph FE["frontend/"]
+    UI["Vite + React UI"]
+  end
+  subgraph BE["backend/"]
+    API["FastAPI API"]
+    CORE["config, auth, DB models, services"]
+  end
+  subgraph W["worker/"]
+    RUN["run.py<br/>outbox and broker consumer"]
+  end
+  subgraph MS["model-service/"]
+    INF["/analyze + /embed<br/>heavy HF runtime"]
+  end
+  subgraph ML["ml/"]
+    DATA["data + training + evaluation"]
+    ART["artifacts"]
+  end
+  subgraph K8S["infra/k8s/"]
+    YAML["manifests + Kustomize"]
+  end
+
+  UI --> API
+  API --> CORE
+  API -->|outbox event| RUN
+  RUN --> INF
+  API --> INF
+  DATA --> ART
+  ART --> INF
+  YAML --> API
+  YAML --> RUN
+  YAML --> INF
+```
+
+`ml/` is for training and evaluation. `worker/` and `model-service/` are separate runtime processes. They sit outside `backend/` because they have their own entrypoints, images, and deployment lifecycles.
+
 ## Implemented features
 
 - **Auth (JWT cookie):** register, email verification code, login, logout, `/me`, forgot/reset password (6-digit code via Brevo). No Google OAuth.
@@ -233,7 +272,7 @@ flowchart LR
   API --> B["Brevo"]
 ```
 
-The model service is deployed from `model-service/Dockerfile` with `ml/artifacts/` baked in. Set `MODEL_SERVICE_URL` on the backend and worker to its internal service URL. Suitable hosts include Render paid web service, Railway, Fly.io, Cloud Run, AWS ECS, or a paid Hugging Face Docker Space. The kind manifests show the same service shape you would adapt for a real cluster.
+The model service is deployed from `model-service/Dockerfile` with `ml/artifacts/` baked in. Set `MODEL_SERVICE_URL` on the backend and worker to its internal service URL. Suitable hosts include Render paid web service, Railway, Fly.io, Cloud Run, AWS ECS, or a paid Hugging Face Docker Space. The kind manifests show the same service shape you would adapt for a real cluster. For step-by-step Render, Vercel, Neon, and Upstash instructions, see [`docs/hosting.md`](docs/hosting.md).
 
 Important hosting clarifications:
 

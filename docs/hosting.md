@@ -1,0 +1,155 @@
+# Hosting guide
+
+This guide explains where each folder goes in production. Free tier is a demo constraint, not the product design. Every runtime component has a hosted production home.
+
+## Folder responsibilities
+
+| Folder | Hosted? | What to do |
+|---|---|---|
+| `frontend/` | Yes | Deploy to Vercel as a static Vite build. |
+| `backend/` | Yes | Deploy the FastAPI image to Render, Cloud Run, ECS, or Kubernetes. |
+| `worker/` | Yes | Run as a separate background service using the backend image. |
+| `model-service/` | Yes | Deploy its own Docker image on a paid container host with at least 4 GB RAM. |
+| `ml/` | Not as a service | Training and evaluation run locally or in CI. `ml/artifacts/` is copied into the model-service image at build time. |
+| `infra/k8s/` | Optional | Use as the reference for a real Kubernetes deployment. The kind cluster is for learning. |
+
+```mermaid
+flowchart LR
+  FE["frontend/"] --> VERCEL["Vercel"]
+  BE["backend/"] --> API["Render web service"]
+  W["worker/"] --> WORKER["Render background worker"]
+  MS["model-service/"] --> MSHOST["Paid container, 4 GB+ RAM"]
+  ML["ml/artifacts/"] -->|baked into image| MSHOST
+  K8S["infra/k8s/"] --> CLUSTER["Real cluster, optional"]
+```
+
+## 1. Database and cache
+
+### Postgres with pgvector
+
+Use Neon Free for a demo or Neon paid for production.
+
+1. Create a Postgres database.
+2. Enable the `vector` extension.
+3. Copy the connection string into `DATABASE_URL`.
+4. Run migrations once from your machine:
+
+```powershell
+cd backend
+$env:DATABASE_URL='postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require'
+.\.venv\Scripts\python -m alembic upgrade head
+```
+
+### Redis
+
+Use Upstash Redis. Copy the URL into `REDIS_URL`. It holds cache entries, rate limits, quotas, email codes, and short agent memory.
+
+## 2. Model service
+
+This is a separate paid service. Do **not** put it on Render free or Hugging Face free.
+
+Recommended on Render:
+
+1. Create a new **Web Service**.
+2. Connect the GitHub repository.
+3. Set the Dockerfile path to `model-service/Dockerfile`.
+4. Use the repository root as the build context.
+5. Choose a paid instance with at least 4 GB RAM.
+6. Health check path: `/healthz`.
+7. No special start command is needed. The Dockerfile listens on the `PORT` supplied by Render.
+8. After deploy, note the public URL, for example `https://pulseai-model-service.onrender.com`.
+
+The same image works on Railway, Fly.io, Cloud Run, AWS ECS, or a paid Hugging Face Docker Space.
+
+To build it locally:
+
+```powershell
+docker build -f model-service\Dockerfile -t pulseai-model-service:local .
+```
+
+The build copies `ml/artifacts/` into the image. If you retrain a model, rebuild this image.
+
+## 3. Backend API
+
+Create another Render **Web Service** using `backend/Dockerfile`.
+
+Set these environment variables:
+
+```env
+APP_ENV=production
+DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require
+REDIS_URL=rediss://default:TOKEN@HOST:6379
+JWT_SECRET_KEY=long-random-secret
+TOKEN_XOR_KEY=another-random-secret
+COOKIE_SECURE=true
+COOKIE_SAMESITE=none
+CORS_ORIGINS=https://your-frontend.vercel.app
+FRONTEND_URL=https://your-frontend.vercel.app
+EVENT_BROKER=kafka
+KAFKA_BOOTSTRAP_SERVERS=your-broker:9092
+KAFKA_SECURITY_PROTOCOL=SASL_SSL
+KAFKA_SASL_MECHANISM=SCRAM-SHA-256
+KAFKA_SASL_USERNAME=your-user
+KAFKA_SASL_PASSWORD=your-password
+MODEL_SERVICE_URL=https://pulseai-model-service.onrender.com
+GROQ_API_KEY=your-key
+GROQ_MODEL=openai/gpt-oss-20b
+BREVO_API_KEY=your-key
+BREVO_SENDER_EMAIL=you@yourdomain.com
+RAG_ENABLED=true
+AGENT_LLM_PLANNER=true
+INPROCESS_WORKER_ENABLED=false
+```
+
+Health check path: `/healthz`.
+
+For a paid-only queue setup, use a managed Kafka service or a durable Postgres outbox worker. For a cheap demo, use `EVENT_BROKER=memory` and `INPROCESS_WORKER_ENABLED=true` and skip the separate worker.
+
+## 4. Worker
+
+On Render, create a **Background Worker** using the same `backend/Dockerfile` image.
+
+Override the start command:
+
+```powershell
+python worker/run.py
+```
+
+Give it the same `DATABASE_URL`, `REDIS_URL`, Kafka, and `MODEL_SERVICE_URL` values as the backend. It claims outbox events, calls the model service, and writes analysis and embeddings back to Postgres.
+
+## 5. Frontend
+
+Deploy `frontend/` to Vercel:
+
+- Framework: Vite
+- Build command: `npm run build`
+- Output directory: `dist`
+- Environment variable: `VITE_API_URL=https://your-api.onrender.com`
+
+Set `CORS_ORIGINS` on the backend to the Vercel URL.
+
+## 6. Free demo variant
+
+If you want to spend nothing:
+
+- Vercel Hobby frontend
+- One Render free web service for the API
+- Neon Free Postgres
+- Upstash Free Redis
+- Groq free tier
+- Brevo free tier
+- `EVENT_BROKER=memory`
+- `INPROCESS_WORKER_ENABLED=true`
+- Model service running locally or mocked endpoints
+
+This is demo-only. The trained model service is not removed, it is just not hosted on free infrastructure.
+
+## 7. Verify production
+
+```text
+GET https://your-api.onrender.com/healthz
+GET https://your-api.onrender.com/readyz
+GET https://your-model-service.onrender.com/healthz
+```
+
+Then register, verify the email code, save a note, wait for Ready, and ask a question. If `MODEL_SERVICE_URL` is wrong, analysis still falls back to rules but the trained path is not active.
