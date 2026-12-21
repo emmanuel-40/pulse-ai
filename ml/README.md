@@ -23,6 +23,20 @@ This folder contains training/evaluation assets for PulseAI.
 
 ## Correct evaluation flow (avoid leakage / memorising training data)
 
+```mermaid
+flowchart LR
+  D["Labeled data"] --> S["Split first<br/>70 / 15 / 15"]
+  S --> T["Train split"]
+  S --> V["Validation split"]
+  S --> TE["Test split, sealed"]
+  T --> FIT["Fit preprocessing on train only"]
+  FIT --> TR["Train model on train only"]
+  TR --> V
+  V --> PICK["Pick checkpoint and settings"]
+  PICK --> TE
+  TE --> REP["One final report"]
+```
+
 Follow this order every time you train or change a model:
 
 1. **Split first, before fitting anything.** Use a stratified 70/15/15 train/validation/test split. `train_category_baseline.py` writes the ids to `artifacts/category_baseline/split.json`.
@@ -30,7 +44,7 @@ Follow this order every time you train or change a model:
 3. **Train on train only.** Never feed validation or test rows into gradient updates.
 4. **Tune on validation only.** Choose epoch count, learning rate and checkpoint using validation metrics (early stopping is recommended). Do not pick the checkpoint using test results.
 5. **Evaluate once on test.** Accuracy + **macro F1** + per-class report + confusion matrix for classification; ROUGE for summaries. This is the honest estimate.
-6. **If you change anything after seeing test results, the test set is contaminated** — collect a new held-out set before reporting again.
+6. **If you change anything after seeing test results, the test set is contaminated**: collect a new held-out set before reporting again.
 7. **Check for leakage:** no duplicate/near-duplicate text across splits, no labels derived from features, no tokenizer/vectorizer fitted on the full dataset, no summary text leaking into the input.
 8. **Report the baseline alongside the transformer.** A fancier model is not better unless its test score clearly beats the baseline.
 9. **Class imbalance:** stratify splits and prefer macro F1 over raw accuracy; inspect per-class F1 and the confusion matrix.
@@ -62,6 +76,32 @@ Current dataset sizes: 500 category notes (100 per class, 350/75/75 split) and 1
 ### What macro F1 means
 
 Precision asks "of everything predicted as this class, how many were right?" Recall asks "of everything that actually is this class, how many did we find?" F1 is their harmonic mean. **Macro F1** averages F1 across all classes equally, so a weak minority class cannot hide behind a strong majority class. Prefer it over accuracy when comparing models here.
+
+## Serving paths in production
+
+```mermaid
+flowchart TD
+  N["Saved note"] --> L{"Length >= 25 words?"}
+  L -->|no| X["Extractive summary"]
+  L -->|yes| FT["Fine-tuned T5"]
+  FT --> OK{"Usable output?"}
+  OK -->|yes| S["Summary"]
+  OK -->|no| PRE["Optional pretrained summarizer"]
+  PRE --> S
+  X --> S
+
+  N --> C{"Category"}
+  C --> CT["Fine-tuned transformer"]
+  CT --> COK{"Usable output?"}
+  COK -->|yes| CAT["Category"]
+  COK -->|no| BASE["Sklearn baseline"]
+  BASE --> CAT
+  CAT --> RULES["Keyword and action rules"]
+  RULES --> OUT["Stored analysis"]
+  S --> OUT
+```
+
+Action items and keywords stay deterministic on purpose. Embeddings come from `/embed`, with a hash-vector fallback only when the model service is unreachable.
 
 ## Current verified results
 

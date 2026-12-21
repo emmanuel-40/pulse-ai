@@ -2,6 +2,24 @@
 
 This project uses environment variables. Never commit real secrets.
 
+```mermaid
+flowchart LR
+  subgraph Local["Local development"]
+    ENV["backend/.env<br/>gitignored"]
+    FEENV["frontend/.env<br/>gitignored"]
+  end
+  subgraph Hosted["Hosted environments"]
+    SEC["Platform secret manager<br/>Render, Vercel, Neon, Upstash"]
+  end
+  SET["app/core/config.py<br/>pydantic-settings"] --> APP["FastAPI app"]
+  ENV --> SET
+  FEENV --> VITE["Vite build"]
+  SEC --> SET
+  SEC --> VITE
+```
+
+The same variable names are used in every environment. Local `.env` files exist only for convenience and are ignored by Git.
+
 ## Local (your current setup)
 
 Use Redis + Redpanda (Kafka) + pgvector Postgres in Docker.
@@ -20,8 +38,6 @@ Create `backend/.env` (gitignored). Example:
 ```env
 APP_NAME=PulseAI
 APP_ENV=development
-API_HOST=0.0.0.0
-API_PORT=8000
 LOG_LEVEL=INFO
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
@@ -44,13 +60,23 @@ KAFKA_DLQ_TOPIC=pulseai.notes.dlq
 KAFKA_CONSUMER_GROUP=pulseai-worker
 
 GROQ_API_KEY=
-GROQ_MODEL=llama-3.1-8b-instant
+GROQ_MODEL=openai/gpt-oss-20b
 MODEL_SERVICE_URL=http://localhost:8001
 
 # RAG foundation (pgvector)
 RAG_ENABLED=true
 EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 EMBEDDING_DIMENSIONS=384
+
+# Agent options
+AGENT_LLM_PLANNER=false
+AGENT_MAX_TOOL_STEPS=2
+AGENT_MEMORY_ENABLED=true
+AGENT_MEMORY_TTL_SECONDS=900
+
+# Free-tier demo worker, off in Kubernetes
+INPROCESS_WORKER_ENABLED=false
+INPROCESS_WORKER_INTERVAL_SECONDS=1.0
 ```
 
 Use Docker pgvector Postgres for PulseAI (it is PostgreSQL + pgvector in one). You do not need a separate Postgres app for PulseAI.
@@ -122,8 +148,6 @@ Production values are set in the hosting platform’s environment/secret setting
 - `APP_ENV=production`
 - `APP_NAME=PulseAI`
 - `LOG_LEVEL=INFO`
-- `API_HOST=0.0.0.0`
-- `API_PORT=8000` (or platform-provided port handling)
 - `DB_STATEMENT_TIMEOUT_SECONDS=30`
 - `CORS_ORIGINS=https://your-frontend.vercel.app`
 - `EVENT_BROKER=kafka`
@@ -132,7 +156,7 @@ Production values are set in the hosting platform’s environment/secret setting
 - `KAFKA_NOTES_TOPIC=pulseai.notes`
 - `KAFKA_DLQ_TOPIC=pulseai.notes.dlq`
 - `KAFKA_CONSUMER_GROUP=pulseai-worker`
-- `GROQ_MODEL=llama-3.1-8b-instant`
+- `GROQ_MODEL=openai/gpt-oss-20b`
 - `MODEL_SERVICE_URL=https://your-model-service-url`
 - `RAG_ENABLED=true`
 - `EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2`
@@ -159,8 +183,19 @@ Production values are set in the hosting platform’s environment/secret setting
 - Use SASL_SSL credentials in Render.
 
 ### Hugging Face Spaces (model service)
-- Put model-service secrets in Space **Secrets**.
-- Expose only needed endpoints.
+- Paid PRO/Team/Enterprise workspaces can host Docker Spaces with the trained artifacts.
+- Free personal accounts cannot reliably run this CPU/torch image. For a free demo, keep `model-service` local or expose mock `/analyze` and `/embed` endpoints so the rules and hash-vector fallbacks remain active.
+
+### Free-tier demo profile
+
+```env
+EVENT_BROKER=memory
+INPROCESS_WORKER_ENABLED=true
+AGENT_LLM_PLANNER=false
+RAG_ENABLED=true
+```
+
+Use Neon Free for Postgres with `vector`, Upstash Free for Redis, Vercel Hobby for the frontend, one Render free web service for the API, Groq for chat and Whisper, and Brevo for email. There is no free always-on worker and no free managed Kafka in this setup.
 
 ### UptimeRobot
 - Ping `https://your-api.onrender.com/healthz` (or `/readyz` depending on what you want to monitor).

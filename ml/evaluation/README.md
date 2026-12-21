@@ -2,6 +2,13 @@
 
 This folder holds evaluation outputs that are easy to view.
 
+```mermaid
+flowchart LR
+  E["ml/evaluate.py"] --> R["ml/artifacts/evaluation.json"]
+  R --> C["evaluation/metrics-chart.svg"]
+  R --> D["Decision: promote or keep baseline"]
+```
+
 - **Chart:** `metrics-chart.svg` (generated from `../artifacts/evaluation.json`).
 - **Script:** `../evaluate.py` (kept in `ml/` so existing commands still work). Run from repo root:
   `..\\backend\\.venv\\Scripts\\python.exe ml\\evaluate.py --url http://127.0.0.1:8001`

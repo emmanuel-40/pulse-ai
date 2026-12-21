@@ -15,6 +15,69 @@ Built as a portfolio project to demonstrate applied AI engineering: FastAPI + Po
 
 The UI shows product information only (no internal IDs/queue/provider internals).
 
+## Architecture at a glance
+
+### System context
+
+```mermaid
+flowchart LR
+  U["User"] -->|HTTPS| FE["Vite frontend<br/>Vercel / local"]
+  FE -->|JWT cookie| API["FastAPI backend"]
+  API --> DB[("Postgres<br/>pgvector")]
+  API --> C[("Redis<br/>cache, quotas, codes, memory")]
+  API -->|outbox event| Q[("Kafka / Redpanda")]
+  Q --> W["Worker"]
+  W --> MS["Model service<br/>/analyze + /embed"]
+  W --> DB
+  API --> MS
+  API --> G["Groq<br/>chat + Whisper"]
+  API --> B["Brevo<br/>six-digit codes"]
+```
+
+The backend owns all authorization and data access. Every note query is scoped to `owner_id`, and the browser never sees internal IDs, queue names, or provider details.
+
+### Note lifecycle
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant FE as Frontend
+  participant API as Backend
+  participant DB as Postgres
+  participant W as Worker
+  participant MS as Model service
+
+  U->>FE: Type, upload, or record
+  FE->>API: POST /api/notes (transcribe first for voice)
+  API->>DB: Note + outbox event in one transaction
+  API-->>FE: Created (Queued)
+  W->>DB: Claim event, set Working
+  W->>MS: /analyze and /embed
+  MS-->>W: Summary, category, embedding
+  W->>DB: Save analysis + embedded chunks, set Ready
+  FE->>API: Poll notes
+  API-->>FE: Ready note with analysis
+```
+
+Uploads extract text first. Voice is transcribed to text first. Only text is saved, and all three paths share the same chunking and embedding flow.
+
+### Assistant graph
+
+```mermaid
+flowchart TD
+  A["Request"] --> P{"Planner"}
+  P -->|search_notes| S["Search note chunks"]
+  P -->|recent_notes| R["Load recent notes"]
+  S --> E{"Useful context?"}
+  R --> E
+  E -->|"no, steps left"| P
+  E -->|yes| G["Grounded answer"]
+  G --> X["Guardrail: strip IDs, ensure answer"]
+  X --> OUT["Answer + excerpts"]
+```
+
+The planner can use Groq JSON planning when `AGENT_LLM_PLANNER=true`. By default it uses rules to avoid an extra API call on free tiers. Either way, tools are allowlisted and facts come only from saved notes.
+
 ## Implemented features
 
 - **Auth (JWT cookie):** register, email verification code, login, logout, `/me`, forgot/reset password (6-digit code via Brevo). No Google OAuth.
@@ -129,6 +192,16 @@ This is a public portfolio demo. Per-user daily limits are enforced for notes, a
 ## Free-tier hosting map (honest 2026 reality)
 
 A free public demo is possible, but **not every component has a free home**:
+
+```mermaid
+flowchart LR
+  V["Vercel Hobby<br/>Vite UI"] --> R["Render free<br/>API + in-process worker"]
+  R --> N[("Neon Free<br/>Postgres + pgvector")]
+  R --> U[("Upstash Free<br/>Redis")]
+  R --> G["Groq<br/>chat + Whisper"]
+  R --> B["Brevo<br/>email codes"]
+  LOCAL["Local only<br/>model service"] -. optional .-> R
+```
 
 | Component | Free option | Caveat |
 |---|---|---|

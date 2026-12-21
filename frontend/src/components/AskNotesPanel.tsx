@@ -20,7 +20,7 @@ const modeInfo: Record<Mode, { label: string; hint: string; placeholder: string;
   },
   agent: {
     label: "Assistant",
-    hint: "Understands the request — even ‘show my recent notes’ — then looks in the right place.",
+    hint: "Understands requests like ‘show my recent notes’, then looks in the right place.",
     placeholder: "e.g. Show my recent notes and their action items",
     Icon: Bot,
   },

@@ -212,7 +212,7 @@ export function NoteForm() {
               <p className="mt-2 text-sm text-slate-200">Drop a file here, or{" "}
                 <button className="font-semibold text-violet-300 underline-offset-4 hover:underline" type="button" onClick={() => fileInputRef.current?.click()}>browse</button>
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">TXT / MD / CSV / JSON / PDF / DOCX - up to 5 MB</p>
+              <p className="mt-1 text-[11px] text-slate-500">TXT, MD, CSV, JSON, PDF, DOCX. Up to 5 MB.</p>
             </div>
             {extracting && <p className="mt-2 flex items-center gap-2 text-xs text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading your file...</p>}
             {fileName && sourceType === "file" && (
@@ -261,7 +261,7 @@ export function NoteForm() {
 
         <div>
           <label className="label" htmlFor="content">
-            {mode === "upload" && fileName ? "Extracted text - edit before saving" : mode === "voice" ? "Transcript - edit before saving" : "Your note"}
+            {mode === "upload" && fileName ? "Extracted text. Edit before saving." : mode === "voice" ? "Transcript. Edit before saving." : "Your note"}
           </label>
           <textarea id="content" className="field min-h-[160px] resize-y" value={content} onChange={(event) => { setContent(event.target.value); if (mode === "write" && sourceType !== "file" && sourceType !== "audio") setSourceType("text"); }} placeholder={mode === "voice" ? "Record or upload audio to generate a transcript..." : "Paste meeting notes, a transcript, or anything worth remembering"} maxLength={20000} />
           <p className="mt-1.5 text-[11px] text-slate-500">{content.length.toLocaleString()} / 20,000 characters</p>

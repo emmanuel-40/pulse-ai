@@ -27,6 +27,51 @@ Kubernetes is a **reconciliation loop**. You declare *desired state* in YAML, an
 
 Key idea: **you almost never create a bare Pod**. You create a Deployment/StatefulSet/Job and it creates Pods for you.
 
+### Cluster topology
+
+```mermaid
+flowchart TB
+  subgraph Kind["kind cluster: pulseai"]
+    subgraph NS["namespace: pulseai"]
+      FE["frontend Deployment<br/>NodePort 30080"]
+      API["backend Deployment<br/>Service :8000"]
+      W["worker Deployment"]
+      MS["model-service Deployment<br/>Service :8001"]
+      PG["postgres StatefulSet<br/>PVC, pgvector"]
+      RD[("Redis")]
+      RP["Redpanda / Kafka"]
+      MIG["migrate Job<br/>runs once"]
+    end
+  end
+
+  HOST["Developer machine"] -->|port-forward 30080| FE
+  HOST -->|port-forward 8000| API
+  FE --> API
+  API --> PG
+  API --> RD
+  API --> RP
+  API --> MS
+  RP --> W
+  W --> PG
+  W --> MS
+  MIG --> PG
+```
+
+A request follows `frontend -> backend -> Postgres`. Analysis follows `backend outbox -> broker -> worker -> model-service -> Postgres`. The migration Job runs once before workloads need the schema.
+
+### Reconciliation loop
+
+```mermaid
+flowchart LR
+  YAML["YAML desired state"] --> API["Kubernetes API"]
+  API --> CTRL["Controllers"]
+  CTRL --> OBS["Observe actual state"]
+  OBS --> DIFF{"Difference?"}
+  DIFF -->|yes| ACT["Create, update, or delete Pods"]
+  ACT --> OBS
+  DIFF -->|no| STABLE["Stable"]
+```
+
 ### Dockerfile vs docker-compose vs Kubernetes (easy distinction)
 
 | Thing | What it is | Contains Kubernetes? |
@@ -43,7 +88,7 @@ code → Dockerfile → docker build → image
      → Kubernetes YAML → cluster runs Pods from the image
 ```
 
-The YAML is basically the same in the local lab and in production. You change the image tag, real secret values, Ingress/TLS, storage class, and replica counts — not the whole approach.
+The YAML is basically the same in the local lab and in production. You change the image tag, real secret values, Ingress/TLS, storage class, and replica counts: not the whole approach.
 
 ---
 
@@ -127,7 +172,7 @@ The frontend image is built with `VITE_API_URL=http://127.0.0.1:8000`, which mat
 
 `model-service` uses its own image (`pulseai-model-service:local`) because it needs CPU PyTorch, `transformers`, `sentence-transformers`, and the trained files under `ml/artifacts/`. `setup.ps1` builds and loads it automatically with Buildx attestations disabled (`--provenance=false --sbom=false`); kind's importer can otherwise stall on the extra OCI manifests.
 
-The ConfigMap sets `ANALYZER_ENGINE=hf`, so `/analyze` uses the fine-tuned category transformer and loads the fine-tuned T5 summarizer for long notes. Notes under 25 words still use extractive rules on purpose — that is a product decision, not a missing model. Action-item and keyword extraction remain deterministic rules by design. `/embed` serves real sentence-transformer vectors to the backend; the backend only falls back to hash vectors if the service is unreachable. See `ml/README.md` before treating the summarizer as production-quality.
+The ConfigMap sets `ANALYZER_ENGINE=hf`, so `/analyze` uses the fine-tuned category transformer and loads the fine-tuned T5 summarizer for long notes. Notes under 25 words still use extractive rules on purpose: that is a product decision, not a missing model. Action-item and keyword extraction remain deterministic rules by design. `/embed` serves real sentence-transformer vectors to the backend; the backend only falls back to hash vectors if the service is unreachable. See `ml/README.md` before treating the summarizer as production-quality.
 
 Verify the trained path:
 
@@ -178,7 +223,7 @@ Useful shortcuts: `po` (pods), `svc`, `deploy`, `cm`, `sec`, `no` (nodes), `-o y
 
 ## 5. Labs (do these in order)
 
-### Lab A — Reconciliation / self-healing
+### Lab A: Reconciliation / self-healing
 
 ```powershell
 kubectl -n pulseai get pods
@@ -188,7 +233,7 @@ kubectl -n pulseai get pods -w
 
 The Deployment recreates the Pod automatically. **You declared 2 replicas; Kubernetes made it so.** This is the core idea.
 
-### Lab B — Scale up and down
+### Lab B: Scale up and down
 
 ```powershell
 kubectl -n pulseai scale deployment/backend --replicas=3
@@ -198,7 +243,7 @@ kubectl -n pulseai describe service backend | Select-String Endpoints
 
 The Service endpoints list grows. Requests through `backend:8000` are load-balanced across the 3 Pods. Scale back to 2 when done.
 
-### Lab C — Rolling update and rollback
+### Lab C: Rolling update and rollback
 
 ```powershell
 # Force a new ReplicaSet by restarting the Deployment
@@ -210,7 +255,7 @@ kubectl -n pulseai rollout undo deployment/backend
 
 Watch the Pods: new ones come up, readiness probe passes, then old ones are terminated. No downtime if readiness is correct.
 
-### Lab D — ConfigMap vs Secret
+### Lab D: ConfigMap vs Secret
 
 ```powershell
 kubectl -n pulseai get configmap pulseai-config -o yaml
@@ -225,9 +270,9 @@ kubectl apply -f infra\k8s\01-configmap.yaml
 kubectl -n pulseai rollout restart deployment/backend
 ```
 
-`envFrom` is read at **Pod start**, so a ConfigMap change requires a restart (mounted files can update without one — a useful advanced exercise).
+`envFrom` is read at **Pod start**, so a ConfigMap change requires a restart (mounted files can update without one: a useful advanced exercise).
 
-### Lab E — Probes: readiness vs liveness
+### Lab E: Probes: readiness vs liveness
 
 - **Readiness** = "send me traffic?" (failure removes the Pod from Service endpoints).
 - **Liveness** = "restart me if I am stuck".
@@ -241,7 +286,7 @@ kubectl -n pulseai describe pod -l app=backend | Select-String -Pattern "Readine
 
 The Pod stays `Running` but `NOT READY` and gets no traffic. Restore the file and re-apply.
 
-### Lab F — Persistent storage with StatefulSet
+### Lab F: Persistent storage with StatefulSet
 
 ```powershell
 kubectl -n pulseai get pvc
@@ -251,7 +296,7 @@ kubectl -n pulseai get pods -w
 
 The replacement Postgres Pod reattaches the **same PVC**. Data survives Pod deletion. (Deleting the PVC is what actually destroys it.)
 
-### Lab G — Migration Job
+### Lab G: Migration Job
 
 ```powershell
 kubectl -n pulseai delete job pulseai-migrate
@@ -261,7 +306,7 @@ kubectl -n pulseai logs -f job/pulseai-migrate
 
 A Job runs once to completion; a Deployment runs forever. Same image, different workload type. The `wait-for-postgres` initContainer demonstrates startup dependencies (production should still make the app retry, not rely only on init containers).
 
-### Lab H — HPA (autoscaling)
+### Lab H: HPA (autoscaling)
 
 ```powershell
 # Metrics-server is needed for CPU metrics. setup.ps1 already attempts this;
@@ -274,7 +319,7 @@ kubectl -n pulseai get hpa
 
 Generate load (`for ($i=0; $i -lt 200; $i++) { Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing }`) and watch `kubectl -n pulseai get hpa -w`. Note: HPA scales Deployments, not StatefulSets/Jobs.
 
-### Lab I — NetworkPolicies (optional, with Calico)
+### Lab I: NetworkPolicies (optional, with Calico)
 
 kind's default CNI ignores NetworkPolicy. To enforce them, recreate the cluster with Calico, then:
 
@@ -285,7 +330,7 @@ kubectl -n pulseai get networkpolicy
 
 Default-deny ingress + explicit allows is the production starting point. Egress is left open in this lab because the app calls Groq/Brevo and DNS; in production you would lock egress down too.
 
-### Lab J — Secret rotation
+### Lab J: Secret rotation
 
 ```powershell
 # Change JWT_SECRET_KEY in secret.yaml, then:
@@ -294,7 +339,7 @@ kubectl -n pulseai rollout restart deployment/backend
 kubectl -n pulseai rollout restart deployment/worker
 ```
 
-Existing JWT cookies become invalid — expected. Never commit `secret.yaml`.
+Existing JWT cookies become invalid: expected. Never commit `secret.yaml`.
 
 ---
 

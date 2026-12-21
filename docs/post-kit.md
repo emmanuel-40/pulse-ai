@@ -1,114 +1,120 @@
-# PulseAI — post kit
+# PulseAI post kit
 
-Use this to write the follow-up post. Everything here reflects what is actually in the repo right now.
+Use this for follow-up posts. Everything here reflects the repository as it stands now.
 
-## 1. What was achieved since the last post
+## 1. Capability map
 
-You said the next items were **RAG, AI agent, evals**. Here is the honest status:
+```mermaid
+flowchart LR
+  IN["Text / file / voice"] --> NOTE["Saved note"]
+  NOTE --> WORK["Worker + model service"]
+  WORK --> A["Summary, category, actions, keywords"]
+  NOTE --> RAG["RAG chunks + embeddings"]
+  RAG --> ASK["Grounded Ask"]
+  RAG --> AG["Assistant agent"]
+  AUTH["JWT cookie + codes"] --> NOTE
+  K8S["kind lab"] --> WORK
+  FREE["Free-tier profile"] --> NOTE
+```
+
+## 2. Honest status
 
 | Item | Status | What it means |
 |---|---|---|
-| pgvector RAG | **Done** | Notes chunked deterministically, embedded with `all-MiniLM-L6-v2` (384 dims), stored in Postgres/pgvector with an HNSW cosine index. `/api/rag/search` + `/api/rag/ask`. Lexical fallback if embeddings fail. |
-| Grounded Q&A | **Done** | Groq answers only from retrieved note text when `GROQ_API_KEY` is set; otherwise a safe retrieval-excerpt fallback. Never invents facts. |
-| LangGraph agent | **Done** | `plan → tool → answer → guardrail`. Allowlisted tools only: `search_notes` and `recent_notes`. Pydantic-validated output, IDs stripped, safe fallback on failure. |
-| Async reindex | **Done** | `/api/rag/reindex` returns `202`; a DB-backed job is claimed atomically by the worker with bounded retries + jitter. |
-| Resilience | **Done** | Timeouts on all external calls, bounded retries for transient failures only, transactional outbox, dedupe via `processed_events`, atomic `pending → processing` claim, DLQ for poison events. |
-| File attachments | **Done** | `POST /api/attachments/extract`: TXT / MD / CSV / JSON / log / PDF / DOCX, max 5 MB. Text is prefilled into an editable note; no raw file is stored. |
-| UI refresh | **Done** | Dark glass theme, drag-and-drop upload, paged "All notes" library with Load more, 220-char note truncation with expand, two ask modes (Find in notes / Assistant), adaptive 1s polling while a note is processing. |
-| Performance | **Done** | Embedder cached per process, worker poll 250 ms, T5 skipped for notes under 25 words. Note saved → READY in about half a second in the browser. |
-| Tests | **Done** | 39 backend tests passing, ruff clean, frontend build passing. |
-| **Evals** | **Not done** | No evaluation harness/metrics yet. Say "next" — do not claim it. |
-| Voice notes | **Not done** | On the roadmap, not built. |
-| CI / deploy / K8s | **Not done** | On the roadmap, not built. |
+| Auth and isolation | Done | Email and password, six-digit Brevo codes, HttpOnly JWT cookie, per-user `owner_id` scoping. |
+| Notes and uploads | Done | Typed notes, TXT/MD/CSV/JSON/log/PDF/DOCX extraction, idempotent create, editable text. |
+| Voice notes | Done | Groq Whisper transcribes audio, user edits the transcript, only text is saved. No audio stored. |
+| Async processing | Done | Transactional outbox, broker abstraction, dedupe, atomic claim, retries, DLQ, stuck-note recovery. |
+| Analysis | Done | Fine-tuned category transformer, fine-tuned T5 demo for long notes, extractive rules for short notes, deterministic actions and keywords. |
+| RAG | Done | Deterministic chunks, embeddings from model service with hash fallback, pgvector storage, semantic plus lexical search. |
+| Ask | Done | Grounded answers from note excerpts only, with safe retrieval fallback when Groq is unavailable. |
+| Assistant agent | Done | LangGraph plan, tool, answer, guardrail. Optional LLM planner, allowlisted tools, retry with the other tool, short session memory. |
+| Evaluations | Done | Sealed test split, macro F1, ROUGE, leakage checks, saved report and chart. Summarizer is not promoted because it loses on sealed test. |
+| Kubernetes lab | Done | Single-node kind cluster with Deployments, Services, ConfigMaps, Secrets, probes, PVC, Job, HPA, rollouts, and Headlamp-friendly manifests. |
+| Free-tier map | Done | Documented deployment profile using Vercel, Render, Neon, Upstash, Groq, and Brevo. Model service stays local or mocked. |
+| Global shared caps | Next | Per-user daily quotas and auth rate limits are live. Shared cross-user demo caps are still planned. |
+| CI hardening | Next | Tests are green, but a scheduled CI pipeline is still on the list. |
 
-## 2. Code / package structure
+## 3. Repository structure
 
-```
+```text
 pulseai/
 ├── backend/
 │   ├── app/
-│   │   ├── api/          notes, rag, agent, attachments, health
-│   │   ├── core/         config, errors
+│   │   ├── api/          notes, rag, agent, attachments, auth, health
+│   │   ├── core/         config
 │   │   ├── db/           session, health
 │   │   ├── models/       Note, NoteAnalysis, NoteChunk, Outbox,
-│   │   │                 ProcessedEvent, RagJob, IdempotencyKey
-│   │   ├── schemas/      Pydantic request/response models
+│   │   │                 ProcessedEvent, RagJob, IdempotencyKey, User
+│   │   ├── schemas/      Pydantic request and response models
 │   │   └── services/     broker, cache, outbox, processing, rag,
 │   │                     rag_jobs, embeddings, llm, agent, attachments,
-│   │                     notes, model_client, resilience
-│   ├── alembic/versions/ 5 migrations (notes, events, analysis,
-│   │                     note_chunks + HNSW, rag_jobs)
-│   └── tests/            9 test files, 39 tests
-├── worker/               run.py — outbox publisher + Kafka consumer
-├── model-service/        /analyze — fine-tuned T5 + DistilBERT with rules fallback
+│   │                     notes, model_client, resilience, limits,
+│   │                     rate_limit, free_worker
+│   ├── alembic/versions/ database migrations
+│   └── tests/            57 backend tests
+├── worker/               standalone outbox publisher and broker consumer
+├── model-service/        /analyze and /embed with trained artifacts
 ├── ml/
-│   ├── data/             labeled datasets + builders
-│   └── training/         TF-IDF baseline, DistilBERT, T5 fine-tuning
-├── frontend/
-│   └── src/
-│       ├── api/client.ts
-│       ├── components/   NoteForm, NoteList, NoteCard,
-│       │                 AskNotesPanel, ApiStatus
-│       ├── App.tsx, index.css, types.ts
-├── docs/                 environment.md, screenshots/dashboard.jpg
-├── docker-compose.yml    pgvector Postgres :5433, Redis, Redpanda :19092
-└── README.md
+│   ├── data/             labeled datasets and builders
+│   ├── training/         baseline, transformer, summarizer training
+│   ├── evaluation/       viewable chart and notes
+│   └── artifacts/        saved models and evaluation.json
+├── frontend/             React, TypeScript, Vite, Tailwind
+├── infra/k8s/            kind manifests, Kustomize, PowerShell scripts
+├── docs/                 environment.md, post-kit.md, screenshots
+├── docker-compose.yml    pgvector Postgres, Redis, Redpanda
+└── README.md             architecture, setup, hosting map
 ```
 
-Stack: FastAPI · SQLAlchemy · Alembic · PostgreSQL + pgvector · Redis · Kafka/Redpanda · LangGraph · Hugging Face · Groq · React + TypeScript + Tailwind + TanStack Query + Zod.
+Stack: FastAPI, SQLAlchemy, Alembic, PostgreSQL with pgvector, Redis, Kafka or Redpanda, LangGraph, Hugging Face, Groq, React, TypeScript, Tailwind, TanStack Query, Zod, and kind for the local Kubernetes lab.
 
-## 3. X thread draft
+## 4. X thread drafts
 
-**Post 1 — hook**
+**Post 1, hook**
 
 > I kept building my AI note assistant after my last update.
 >
-> Promised: RAG, an agent, evals.
+> Promised: RAG, an agent, evaluations.
 >
-> Shipped: pgvector RAG, a LangGraph agent that picks its own tools, file uploads, and a dashboard that turns a note into a summary + action items in about half a second.
+> Shipped: pgvector RAG, a LangGraph assistant, voice notes, trained model serving, evaluations, and a local Kubernetes lab.
 >
-> Here's what's real and what's still coming 🧵
+> Here is what is real and what is next.
 
-**Post 2 — RAG**
+**Post 2, RAG**
 
 > RAG is live, not mocked.
 >
-> Notes are chunked, embedded with all-MiniLM-L6-v2 (384 dims), stored in pgvector with an HNSW cosine index. `/api/rag/search` + `/api/rag/ask`.
+> Notes are chunked, embedded, stored in pgvector, and searched with semantic plus lexical matching. Answers come only from your saved note excerpts.
 >
-> Groq answers only from retrieved notes when a key is set. No key → safe retrieval excerpts. It never makes things up.
+> No matching note means the assistant says so instead of guessing.
 
-**Post 3 — agent**
+**Post 3, agent**
 
-> The Assistant isn't a prompt trick. It's a LangGraph graph:
+> The Assistant is a LangGraph graph: plan, tool, answer, guardrail.
 >
-> plan → tool → answer → guardrail
->
-> Allowed tools: search_notes, recent_notes. Nothing else. Output is Pydantic-validated, IDs stripped, and it falls back safely if a tool misbehaves.
+> Tools are allowlisted: search notes and recent notes. An empty first search retries with the other tool. Short memory helps follow-up questions, but facts still come from saved notes.
 
-**Post 4 — reliability**
+**Post 4, reliability**
 
-> The boring part I'm proud of:
+> The part I am proud of is the boring part.
 >
-> transactional outbox → Kafka → worker with dedupe, atomic claim, bounded retries + jitter, and a DLQ. Even the RAG reindex is a DB-backed job with retries, not a blocking request.
+> Transactional outbox, dedupe, atomic claims, bounded retries, a dead letter queue, and recovery for notes stuck after a worker crash.
 >
 > It behaves like a system, not a demo.
 
-**Post 5 — attachments + UI**
+**Post 5, training honesty**
 
-> You can now drop a TXT / MD / PDF / DOCX / CSV / JSON note instead of typing it. Text is prefilled and editable — the file itself isn't stored.
+> I split the data first, fit preprocessing on train only, tuned on validation, and evaluated once on a sealed test set.
 >
-> New UI: paged library, expandable notes, two ask modes, and adaptive polling — 1s while a note is processing, idle when done.
+> The category transformer beat the baseline. The summarizer looked better on validation but lost on test, so it stays a demo and the baseline remains the fallback.
 
-**Post 6 — honest close**
+**Post 6, deployment**
 
-> Still on the list: evaluation metrics, voice transcription, CI, deployment, K8s demo.
+> The full stack runs in a local kind cluster with services, migrations, autoscaling, metrics, and live rollouts.
 >
-> I'm not claiming evals yet — that's the next milestone.
->
-> 39 tests passing, ruff clean, frontend build green. Built locally, verified end to end.
->
-> [screenshot + repo structure below]
+> I also mapped the free-tier version: Vercel, Render, Neon, Upstash, Groq, and Brevo. The heavy model service stays local because free tiers cannot hold it.
 
-## 4. Screenshot
+## 5. Screenshot
 
-`docs/screenshots/dashboard.jpg` — full workspace view: hero ("Notes that become useful on their own"), capture form, Ask your notes panel, and Recent notes. Ready to attach.
+`docs/screenshots/dashboard.jpg` shows the workspace: capture form, Ask your notes panel, and Recent notes. Attach it to Post 1.
