@@ -12,6 +12,7 @@ from fastapi import (
     status,
 )
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.errors import IdempotencyConflict, NoteNotFound
@@ -108,7 +109,10 @@ async def transcribe_note_audio_endpoint(
 
     data = await file.read()
     try:
-        result = transcribe_audio(data=data, content_type=file.content_type, filename=file.filename)
+        # Transcription is a blocking HTTP call; keep the event loop free while it runs.
+        result = await run_in_threadpool(
+            transcribe_audio, data=data, content_type=file.content_type, filename=file.filename
+        )
     except TranscriptionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

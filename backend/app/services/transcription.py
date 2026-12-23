@@ -7,6 +7,9 @@ import httpx
 from app.core.config import settings
 from app.services.resilience import is_transient_http_error, retry_call
 
+# Reuse one pooled connection so each transcription skips the TLS handshake.
+_http = httpx.Client(timeout=180.0)
+
 
 class TranscriptionError(RuntimeError):
     pass
@@ -65,12 +68,11 @@ def transcribe_audio(*, data: bytes, content_type: str | None, filename: str | N
     model = settings.groq_whisper_model
 
     def request() -> dict:
-        response = httpx.post(
+        response = _http.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers={"Authorization": f"Bearer {api_key}"},
             data={"model": model, "response_format": "json", "temperature": "0"},
             files={"file": (name, data, ct or "audio/webm")},
-            timeout=45.0,
         )
         if response.status_code >= 400:
             # don't leak provider details

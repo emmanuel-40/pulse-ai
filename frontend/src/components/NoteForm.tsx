@@ -28,10 +28,23 @@ export function NoteForm() {
   const [charCount, setCharCount] = useState<number | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [transcribeSeconds, setTranscribeSeconds] = useState(0);
   const [recording, setRecording] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [requestKey, setRequestKey] = useState(() => newRequestKey());
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!transcribing) {
+      setTranscribeSeconds(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setTranscribeSeconds(Math.round((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [transcribing]);
 
   useEffect(() => {
     return () => {
@@ -245,7 +258,7 @@ export function NoteForm() {
                 <input type="file" className="hidden" accept="audio/*,.webm,.mp3,.wav,.m4a,.ogg" onChange={(e) => void onAudioFileChange(e)} />
               </label>
               {recording && <span className="inline-flex items-center gap-2 text-xs text-rose-300"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />Recording...</span>}
-              {transcribing && <span className="inline-flex items-center gap-2 text-xs text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />Transcribing...</span>}
+              {transcribing && <span className="inline-flex items-center gap-2 text-xs text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />Transcribing{transcribeSeconds > 0 ? ` (${transcribeSeconds}s)` : "..."}</span>}
             </div>
             <p className="mt-3 text-[11px] text-slate-500">Record in your browser or upload an audio file. We transcribe it, then you can edit and save as a note.</p>
             {fileName && sourceType === "audio" && (
