@@ -8,6 +8,7 @@ import httpx
 
 from app.core.config import settings
 from app.services.auth import hash_password, verify_password
+from app.services.limits import enforce_usage_limit
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,19 @@ def _send_via_brevo(*, to_email: str, subject: str, text: str, html: str) -> Non
         raise RuntimeError("Failed to send email")
 
 
-def send_verification_code(email: str, code: str) -> None:
+def _enforce_email_quota(cache, email: str) -> None:
+    enforce_usage_limit(
+        cache,
+        action="email codes",
+        user_limit=settings.daily_email_limit,
+        global_limit=settings.daily_email_global_limit,
+        identity=email.lower().strip(),
+    )
+
+
+def send_verification_code(email: str, code: str, *, cache=None) -> None:
+    if cache is not None:
+        _enforce_email_quota(cache, email)
     subject = "Your PulseAI verification code"
     text = (
         f"Your PulseAI verification code is: {code}\n\n"
@@ -91,7 +104,9 @@ def send_verification_code(email: str, code: str) -> None:
     _send_via_brevo(to_email=email, subject=subject, text=text, html=html)
 
 
-def send_password_reset_code(email: str, code: str) -> None:
+def send_password_reset_code(email: str, code: str, *, cache=None) -> None:
+    if cache is not None:
+        _enforce_email_quota(cache, email)
     subject = "Your PulseAI password reset code"
     text = (
         f"Your PulseAI password reset code is: {code}\n\n"

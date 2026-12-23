@@ -5,6 +5,7 @@ from app.models.note_chunk import NoteChunk
 from app.models.outbox import OutboxEvent, OutboxStatus
 from app.models.processed_event import ProcessedEvent
 from app.models.rag_job import RagIndexJob, RagJobStatus
+from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "ProcessedEvent",
     "RagIndexJob",
     "RagJobStatus",
+    "RefreshToken",
     "User",
 ]

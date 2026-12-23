@@ -21,7 +21,7 @@ flowchart LR
 
 | Item | Status | What it means |
 |---|---|---|
-| Auth and isolation | Done | Email and password, six-digit Brevo codes, HttpOnly JWT cookie, per-user `owner_id` scoping. |
+| Auth and isolation | Done | Email and password, six-digit Brevo codes, short-lived JWT access cookie + rotating refresh cookie, per-user `owner_id` scoping. |
 | Notes and uploads | Done | Typed notes, TXT/MD/CSV/JSON/log/PDF/DOCX extraction, idempotent create, editable text. |
 | Voice notes | Done | Groq Whisper transcribes audio, user edits the transcript, only text is saved. No audio stored. |
 | Async processing | Done | Transactional outbox, broker abstraction, dedupe, atomic claim, retries, DLQ, stuck-note recovery. |

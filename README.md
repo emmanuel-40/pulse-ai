@@ -1,4 +1,4 @@
-﻿# PulseAI
+# PulseAI
 
 PulseAI is a full-stack AI note assistant. You can capture notes (text, file upload, or voice), get structured AI analysis (summary, action items, keywords, category), and ask questions over your own notes.
 
@@ -22,7 +22,7 @@ The UI shows product information only (no internal IDs/queue/provider internals)
 ```mermaid
 flowchart LR
   U["User"] -->|HTTPS| FE["Vite frontend<br/>Vercel / local"]
-  FE -->|JWT cookie| API["FastAPI backend"]
+  FE -->|HttpOnly auth cookies| API["FastAPI backend"]
   API --> DB[("Postgres<br/>pgvector")]
   API --> C[("Redis<br/>cache, quotas, codes, memory")]
   API -->|outbox event| Q[("Kafka / Redpanda")]
@@ -120,7 +120,7 @@ flowchart TB
 ## Implemented features
 
 - **Auth (JWT cookie):** register, email verification code, login, logout, `/me`, forgot/reset password (6-digit code via Brevo). No Google OAuth.
-- **Security/abuse controls:** HttpOnly JWT cookie (+ server-side validation), per-user data ownership (`owner_id` scoping), per-user daily quotas (notes/ask/agent/reindex/transcribe). Demo global caps are planned (see below).
+- **Security/abuse controls:** HttpOnly access + refresh cookies (short-lived access JWT, rotating refresh token stored server-side), per-user data ownership (`owner_id` scoping), per-user and global daily demo caps (notes, AI answers, voice transcription, reindex, email codes), plus auth endpoint rate limits.
 - **Notes API:** create/list/get/delete notes; idempotent create (`Idempotency-Key`).
 - **Attachments:** `POST /api/attachments/extract` extracts text from TXT/MD/CSV/JSON/log/PDF/DOCX (max 5 MB) into editable note text.
 - **Voice notes:** `POST /api/notes/transcribe` transcribes uploaded/recorded audio via Groq Whisper; transcript is editable before saving. Audio is not stored.
@@ -169,7 +169,9 @@ Important backend env vars:
 - `DATABASE_URL` (use Docker pgvector Postgres on `localhost:5433`)
 - `JWT_SECRET_KEY` (set a strong value)
 - `TOKEN_XOR_KEY` (cookie obfuscation key; defense-in-depth)
-- `COOKIE_SECURE=false`, `COOKIE_SAMESITE=lax` for local dev
+- `ACCESS_TOKEN_EXPIRE_MINUTES=15`, `REFRESH_TOKEN_EXPIRE_DAYS=30`
+- `AUTH_COOKIE_NAME=pulseai_access`, `REFRESH_COOKIE_NAME=pulseai_refresh`
+- `COOKIE_SECURE=false`, `COOKIE_SAMESITE=lax` for local dev (`true` / `none` for cross-domain production)
 - `GROQ_API_KEY` for AI answers + voice transcription
 - `GROQ_MODEL` (default `openai/gpt-oss-20b`) and `GROQ_WHISPER_MODEL` (`whisper-large-v3-turbo`)
 - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` for email codes (if not set, codes are logged in dev)
@@ -226,7 +228,7 @@ npm run build
 
 ## Demo limits / abuse protection
 
-This is a public portfolio demo. Per-user daily limits are enforced for notes, ask, agent, reindex, and voice transcription. Auth endpoints (`register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `reset-password`) use fixed-window rate limits per IP **and** per email (configurable via `AUTH_*_LIMIT` / `AUTH_*_WINDOW_SECONDS`), returning `429` with a friendly message and `Retry-After`. Global demo caps (e.g. shared daily AI/email quotas with a friendly "try again tomorrow" message) are planned to further protect free-tier API usage.
+This is a public portfolio demo. Per-user **and** global daily limits are enforced for notes, Ask + Assistant chat (shared), voice transcription, reindex, and Brevo email codes, with friendly "try again tomorrow" messages on `429`. Auth endpoints (`register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `reset-password`, `refresh`) use fixed-window rate limits per IP (and per email where applicable), configurable via `AUTH_*_LIMIT` / `AUTH_*_WINDOW_SECONDS`, returning `429` with `Retry-After`.
 
 ## Free-tier hosting map (honest 2026 reality)
 
@@ -253,7 +255,7 @@ flowchart LR
 | Email | Brevo Free | 300 emails/day. |
 | Model service | Not free | The CPU/torch image with ~3.4 GB HF artifacts does not fit free tiers. For the free demo only, run it locally or mock `/analyze` + `/embed`. **In production it is a normal hosted service, not a missing component.** |
 
-Recommended free setup: Vercel → Render → Neon → Upstash → Groq → Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and a local or mocked model service. The kind lab remains the full-fidelity reference architecture.
+Recommended free setup: Vercel ? Render ? Neon ? Upstash ? Groq ? Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and a local or mocked model service. The kind lab remains the full-fidelity reference architecture.
 
 ### Production: every component is hosted
 
@@ -298,7 +300,7 @@ A full local Kubernetes setup lives in [`infra/k8s/README.md`](infra/k8s/README.
 - [x] Voice notes (transcribe -> edit -> save)
 - [x] Auth/IP rate limits (register/login/verify/resend/forgot/reset)
 - [x] Local Kubernetes lab (kind) + learning guide
-- [ ] Global demo quota caps across AI/email actions
+- [x] Global + per-user demo quota caps across AI/email actions (Groq chat, Whisper, Brevo codes, notes/reindex)
 - [ ] CI quality gates / deployment hardening
 
 ## License

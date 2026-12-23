@@ -1,4 +1,4 @@
-﻿## Environment setup
+## Environment setup
 
 This project uses environment variables. Never commit real secrets.
 
@@ -40,6 +40,19 @@ APP_NAME=PulseAI
 APP_ENV=development
 LOG_LEVEL=INFO
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+
+# Auth: short-lived JWT access cookie + rotating refresh cookie
+JWT_SECRET_KEY=change-me-in-env
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=15
+REFRESH_TOKEN_EXPIRE_DAYS=30
+AUTH_COOKIE_NAME=pulseai_access
+REFRESH_COOKIE_NAME=pulseai_refresh
+TOKEN_XOR_KEY=change-me-xor-key
+COOKIE_SECURE=false
+COOKIE_SAMESITE=lax
+COOKIE_DOMAIN=
+FRONTEND_URL=http://localhost:5173
 
 # Docker pgvector Postgres (PulseAI DB)
 DATABASE_URL=postgresql+psycopg://pulseai:pulseai@localhost:5433/pulseai
@@ -130,17 +143,19 @@ Production values are set in the hosting platform’s environment/secret setting
 ### How config works
 - The app reads environment variables (via `pydantic-settings` in backend, `VITE_*` in frontend).
 - Local: `backend/.env` (gitignored) for convenience.
-- Production (Render/Vercel/Neon/Aiven/etc.): set env vars/secrets in the platform dashboard.
+- Production (Render/Vercel/Neon/managed Kafka/etc.): set env vars/secrets in the platform dashboard.
 - `APP_ENV=production` is just a value you set in prod; the app does not auto-switch to a different file.
 
 ### Rules
-- **Secrets in platform secret managers/env vars** (Render/Vercel/Neon/Aiven/HF dashboard), not in code or README.
+- **Secrets in platform secret managers/env vars** (Render/Vercel/Neon/HF dashboard), not in code or README.
 - **Different credentials per environment** (local/dev/prod). Never reuse local credentials in prod.
 - **Least privilege:** DB user only needed access; Kafka user only needed topic permissions.
-- **TLS in production:** use provider TLS URLs (`sslmode=require` for Postgres, `SASL_SSL` for Aiven Kafka, `https://` URLs).
+- **TLS in production:** use provider TLS URLs (`sslmode=require` for Postgres, `SASL_SSL` for managed Kafka, `https://` URLs).
 - **Rotate secrets** if leaked.
 - **Validate config on startup** (we already load settings centrally in `app/core/config.py`).
 - **Health checks** (`/healthz`, `/readyz`) for deploy platforms and uptime monitors.
+- **Auth cookies:** login, verification, and refresh set two HttpOnly cookies. `pulseai_access` is a short-lived signed JWT (15 min default) checked on every protected request. `pulseai_refresh` is an opaque random token whose SHA-256 hash is stored in Postgres `refresh_tokens`; `/api/auth/refresh` rotates it on use, and replaying a rotated token revokes that session family. Logout revokes the current refresh token; password reset revokes all refresh tokens for the user. Set `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` when frontend and API are on different domains, and make sure `CORS_ORIGINS` includes the frontend origin.
+- **Daily caps:** the backend enforces per-user and global daily limits (notes, Groq chat across Ask + Assistant, Whisper transcriptions, reindex jobs, and Brevo email codes) plus per-IP/per-email auth rate limits, including `/api/auth/refresh`. See `backend/.env.example` for defaults.
 
 ### What to set on Render (backend API / worker)
 
@@ -150,6 +165,21 @@ Production values are set in the hosting platform’s environment/secret setting
 - `LOG_LEVEL=INFO`
 - `DB_STATEMENT_TIMEOUT_SECONDS=30`
 - `CORS_ORIGINS=https://your-frontend.vercel.app`
+- `FRONTEND_URL=https://your-frontend.vercel.app`
+- `JWT_ALGORITHM=HS256`
+- `ACCESS_TOKEN_EXPIRE_MINUTES=15`
+- `REFRESH_TOKEN_EXPIRE_DAYS=30`
+- `AUTH_COOKIE_NAME=pulseai_access`
+- `REFRESH_COOKIE_NAME=pulseai_refresh`
+- `COOKIE_SECURE=true`
+- `COOKIE_SAMESITE=none`
+- `DAILY_AI_LIMIT=15`
+- `DAILY_AI_GLOBAL_LIMIT=90`
+- `DAILY_TRANSCRIBE_LIMIT=15`
+- `DAILY_TRANSCRIBE_GLOBAL_LIMIT=90`
+- `DAILY_EMAIL_LIMIT=3`
+- `DAILY_EMAIL_GLOBAL_LIMIT=30`
+- `AUTH_REFRESH_LIMIT=60`
 - `EVENT_BROKER=kafka`
 - `KAFKA_SECURITY_PROTOCOL=SASL_SSL`
 - `KAFKA_SASL_MECHANISM=SCRAM-SHA-256`
@@ -165,10 +195,13 @@ Production values are set in the hosting platform’s environment/secret setting
 **Secrets (Render “Secret” env vars):**
 - `DATABASE_URL` (Neon Postgres URL)
 - `REDIS_URL` (Redis provider URL/tokenized URL)
-- `KAFKA_BOOTSTRAP_SERVERS` (Aiven)
+- `JWT_SECRET_KEY` (long random value, different from local)
+- `TOKEN_XOR_KEY` (another long random value)
+- `KAFKA_BOOTSTRAP_SERVERS` (managed Kafka provider)
 - `KAFKA_SASL_USERNAME`
 - `KAFKA_SASL_PASSWORD`
 - `GROQ_API_KEY`
+- `BREVO_API_KEY`
 
 ### Vercel (frontend)
 - `VITE_API_URL=https://your-api.onrender.com` (env var; not a secret)
@@ -178,8 +211,9 @@ Production values are set in the hosting platform’s environment/secret setting
 - Enable `pgvector` for RAG.
 - Provide `DATABASE_URL` to Render.
 
-### Aiven Kafka
-- Create service/topic.
+### Managed Kafka (production)
+- Aiven's free Kafka tier is discontinued. Use a paid managed Kafka service or a durable Postgres outbox worker instead.
+- Create the `pulseai.notes` and `pulseai.notes.dlq` topics.
 - Use SASL_SSL credentials in Render.
 
 ### Hugging Face Spaces (model service)

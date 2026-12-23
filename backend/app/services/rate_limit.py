@@ -24,6 +24,7 @@ _LIMITS: dict[str, tuple[str, str]] = {
     "resend-verification": ("auth_resend_limit", "auth_resend_window_seconds"),
     "forgot-password": ("auth_forgot_limit", "auth_forgot_window_seconds"),
     "reset-password": ("auth_reset_limit", "auth_reset_window_seconds"),
+    "refresh": ("auth_refresh_limit", "auth_refresh_window_seconds"),
 }
 
 

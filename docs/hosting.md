@@ -14,6 +14,17 @@ This guide explains where each folder goes in production. Free tier is a demo co
 | `infra/k8s/` | Optional | Use as the reference for a real Kubernetes deployment. The kind cluster is for learning. |
 
 ```mermaid
+flowchart TD
+  CODE["Same code and images"] --> CHOICE{"Deployment style"}
+  CHOICE -->|"PaaS, simpler"| P["Vercel frontend + Render services + managed data"]
+  CHOICE -->|"Kubernetes"| K["Managed cluster runs frontend, backend, worker, model service"]
+  P --> DONE["No local apps needed after deploy"]
+  K --> DONE
+```
+
+These are two different paths. Use one of them, not both. Kubernetes does not require Vercel or Render. PaaS does not require Kubernetes.
+
+```mermaid
 flowchart LR
   FE["frontend/"] --> VERCEL["Vercel"]
   BE["backend/"] --> API["Render web service"]
@@ -80,6 +91,8 @@ APP_ENV=production
 DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require
 REDIS_URL=rediss://default:TOKEN@HOST:6379
 JWT_SECRET_KEY=long-random-secret
+ACCESS_TOKEN_EXPIRE_MINUTES=15
+REFRESH_TOKEN_EXPIRE_DAYS=30
 TOKEN_XOR_KEY=another-random-secret
 COOKIE_SECURE=true
 COOKIE_SAMESITE=none

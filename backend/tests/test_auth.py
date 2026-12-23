@@ -1,4 +1,4 @@
-﻿def _register(client, email="a@example.com", password="password123"):
+def _register(client, email="a@example.com", password="password123"):
     return client.post("/api/auth/register", json={"email": email, "password": password})
 
 
@@ -25,10 +25,42 @@ def test_register_requires_verification_then_verify_logs_in(client, monkeypatch)
     assert ok.status_code == 200
     assert ok.json()["email"] == "a@example.com"
     assert ok.json()["is_email_verified"] is True
+    assert client.cookies.get("pulseai_access")
+    assert client.cookies.get("pulseai_refresh")
 
     me = client.get("/api/auth/me")
     assert me.status_code == 200
     assert me.json()["email"] == "a@example.com"
+
+
+def test_refresh_rotates_and_logout_revokes(client, monkeypatch):
+    codes = {}
+    monkeypatch.setattr("app.api.auth.send_verification_code", lambda e, c: codes.setdefault(e, c))
+    _register(client, email="refresh@example.com")
+    client.post("/api/auth/verify-email", json={"email": "refresh@example.com", "code": codes["refresh@example.com"]})
+
+    old_refresh = client.cookies.get("pulseai_refresh")
+    assert old_refresh
+    client.cookies.clear()  # simulate access token expiry / new browser session
+    client.cookies.set("pulseai_refresh", old_refresh)
+
+    refreshed = client.post("/api/auth/refresh")
+    assert refreshed.status_code == 200
+    assert refreshed.cookies.get("pulseai_access")
+    new_refresh = refreshed.cookies.get("pulseai_refresh")
+    assert new_refresh and new_refresh != old_refresh
+
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200
+
+    logout = client.post("/api/auth/logout")
+    assert logout.status_code == 204
+
+    # cleared cookies + revoked refresh means session is gone
+    client.cookies.clear()
+    client.cookies.set("pulseai_refresh", new_refresh)
+    denied = client.post("/api/auth/refresh")
+    assert denied.status_code == 401
 
 
 def test_forgot_and_reset_password_code_flow(client, monkeypatch):
@@ -60,3 +92,48 @@ def test_forgot_and_reset_password_code_flow(client, monkeypatch):
     assert new.status_code == 200
 
 
+def test_refresh_reuse_revokes_session_family(client, monkeypatch):
+    codes = {}
+    monkeypatch.setattr("app.api.auth.send_verification_code", lambda e, c: codes.setdefault(e, c))
+    _register(client, email="reuse@example.com")
+    client.post("/api/auth/verify-email", json={"email": "reuse@example.com", "code": codes["reuse@example.com"]})
+    old_refresh = client.cookies.get("pulseai_refresh")
+    assert old_refresh
+
+    rotated = client.post("/api/auth/refresh")
+    assert rotated.status_code == 200
+    new_refresh = rotated.cookies.get("pulseai_refresh")
+    assert new_refresh and new_refresh != old_refresh
+
+    # Replaying a rotated token signals theft: revoke all tokens in this session family.
+    client.cookies.clear()
+    client.cookies.set("pulseai_refresh", old_refresh)
+    replay = client.post("/api/auth/refresh")
+    assert replay.status_code == 401
+
+    client.cookies.clear()
+    client.cookies.set("pulseai_refresh", new_refresh)
+    denied = client.post("/api/auth/refresh")
+    assert denied.status_code == 401
+
+
+def test_password_reset_revokes_refresh_sessions(client, monkeypatch):
+    verify_codes = {}
+    reset_codes = {}
+    monkeypatch.setattr("app.api.auth.send_verification_code", lambda e, c: verify_codes.setdefault(e, c))
+    monkeypatch.setattr("app.api.auth.send_password_reset_code", lambda e, c: reset_codes.setdefault(e, c))
+    _register(client, email="revoked@example.com")
+    client.post("/api/auth/verify-email", json={"email": "revoked@example.com", "code": verify_codes["revoked@example.com"]})
+    refresh = client.cookies.get("pulseai_refresh")
+    assert refresh
+
+    assert client.post("/api/auth/forgot-password", json={"email": "revoked@example.com"}).status_code == 200
+    assert client.post(
+        "/api/auth/reset-password",
+        json={"email": "revoked@example.com", "code": reset_codes["revoked@example.com"], "new_password": "newpassword123"},
+    ).status_code == 200
+
+    client.cookies.clear()
+    client.cookies.set("pulseai_refresh", refresh)
+    denied = client.post("/api/auth/refresh")
+    assert denied.status_code == 401

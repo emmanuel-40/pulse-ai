@@ -1,10 +1,11 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import (
@@ -18,11 +19,16 @@ from app.schemas.auth import (
     VerifyEmailRequest,
 )
 from app.services.auth import (
-    clear_auth_cookie,
+    _deobfuscate_token,
+    clear_session_cookies,
     create_access_token,
     get_current_user,
     hash_password,
-    set_auth_cookie,
+    issue_refresh_token,
+    revoke_all_refresh_tokens,
+    revoke_refresh_token,
+    rotate_refresh_token,
+    set_session_cookies,
     verify_password,
 )
 from app.services.cache import Cache, get_cache
@@ -36,6 +42,7 @@ from app.services.email_codes import (
     send_verification_code,
     verify_code,
 )
+from app.services.limits import DailyLimitExceeded, enforce_usage_limit, raise_limit_http
 from app.services.rate_limit import enforce_auth_rate_limit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -54,6 +61,22 @@ def _normalize_email(email: str) -> str:
     return email.lower().strip()
 
 
+def _enforce_email_quota(cache: Cache, email: str) -> None:
+    enforce_usage_limit(
+        cache,
+        action="email codes",
+        user_limit=settings.daily_email_limit,
+        global_limit=settings.daily_email_global_limit,
+        identity=email,
+    )
+
+
+def _issue_session(response: Response, db: Session, user: User) -> None:
+    access = create_access_token(user.id)
+    refresh = issue_refresh_token(db, user_id=user.id)
+    set_session_cookies(response, access_token=access, refresh_token=refresh)
+
+
 @router.post("/register", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,
@@ -70,6 +93,10 @@ def register(
         # Unverified existing account: refresh code and allow completing verification.
         if not can_resend(existing.email_verify_sent_at):
             raise HTTPException(status_code=429, detail="Please wait before requesting another code.")
+        try:
+            _enforce_email_quota(cache, email)
+        except DailyLimitExceeded as exc:
+            raise_limit_http(exc)
         code = generate_code()
         existing.password_hash = hash_password(payload.password)
         existing.email_verify_code_hash = hash_code(code)
@@ -82,6 +109,11 @@ def register(
             # Keep code saved; user can resend.
             return MessageOut(message="Verification code created. If email delivery is delayed, use resend.")
         return MessageOut(message="Verification code sent. Check your email to verify your account.")
+
+    try:
+        _enforce_email_quota(cache, email)
+    except DailyLimitExceeded as exc:
+        raise_limit_http(exc)
 
     code = generate_code()
     user = User(
@@ -122,8 +154,7 @@ def verify_email(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
 
     if user.is_email_verified:
-        token = create_access_token(user.id)
-        set_auth_cookie(response, token)
+        _issue_session(response, db, user)
         return _user_out(user)
 
     if is_expired(user.email_verify_expires_at) or not verify_code(payload.code, user.email_verify_code_hash):
@@ -136,8 +167,7 @@ def verify_email(
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(user.id)
-    set_auth_cookie(response, token)
+    _issue_session(response, db, user)
     return _user_out(user)
 
 
@@ -156,6 +186,10 @@ def resend_verification(
         return MessageOut(message="If the account exists, a verification code has been sent.")
     if not can_resend(user.email_verify_sent_at):
         raise HTTPException(status_code=429, detail="Please wait before requesting another code.")
+    try:
+        _enforce_email_quota(cache, email)
+    except DailyLimitExceeded as exc:
+        raise_limit_http(exc)
 
     code = generate_code()
     user.email_verify_code_hash = hash_code(code)
@@ -185,8 +219,30 @@ def login(
     if not user.is_email_verified:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Please verify your email before signing in.")
 
-    token = create_access_token(user.id)
-    set_auth_cookie(response, token)
+    _issue_session(response, db, user)
+    return _user_out(user)
+
+
+@router.post("/refresh", response_model=UserOut)
+def refresh_session(
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+    cache: Cache = Depends(get_cache),
+) -> UserOut:
+    enforce_auth_rate_limit(request, cache, "refresh")
+    raw = request.cookies.get(settings.refresh_cookie_name)
+    if not raw:
+        clear_session_cookies(response)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    try:
+        raw = _deobfuscate_token(raw)
+        user, new_refresh = rotate_refresh_token(db, raw_token=raw)
+    except HTTPException:
+        clear_session_cookies(response)
+        raise
+    access = create_access_token(user.id)
+    set_session_cookies(response, access_token=access, refresh_token=new_refresh)
     return _user_out(user)
 
 
@@ -206,6 +262,10 @@ def forgot_password(
     if not can_resend(user.password_reset_sent_at):
         # Still generic to avoid leaking timing details; but keep it simple.
         return MessageOut(message="If the account exists, a password reset code has been sent.")
+    try:
+        _enforce_email_quota(cache, email)
+    except DailyLimitExceeded as exc:
+        raise_limit_http(exc)
 
     code = generate_code()
     user.password_reset_code_hash = hash_code(code)
@@ -223,6 +283,7 @@ def forgot_password(
 def reset_password(
     payload: ResetPasswordRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     cache: Cache = Depends(get_cache),
 ) -> MessageOut:
@@ -239,12 +300,17 @@ def reset_password(
     # If they proved mailbox ownership via reset code, mark verified too.
     user.is_email_verified = True
     db.commit()
+    revoke_all_refresh_tokens(db, user_id=user.id)
+    clear_session_cookies(response)
     return MessageOut(message="Password reset successful. You can now sign in.")
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(response: Response) -> None:
-    clear_auth_cookie(response)
+def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> None:
+    raw = request.cookies.get(settings.refresh_cookie_name)
+    if raw:
+        revoke_refresh_token(db, raw_token=_deobfuscate_token(raw))
+    clear_session_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
 
 

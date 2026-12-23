@@ -11,11 +11,13 @@ class Settings(BaseSettings):
     db_statement_timeout_seconds: int = 30
     redis_url: str = "redis://localhost:6379/0"
 
-    # Auth (JWT in HttpOnly cookie)
+    # Auth (short-lived JWT access cookie + rotating refresh cookie)
     jwt_secret_key: str = "change-me-in-env"
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60 * 24 * 7
+    access_token_expire_minutes: int = 15
+    refresh_token_expire_days: int = 30
     auth_cookie_name: str = "pulseai_access"
+    refresh_cookie_name: str = "pulseai_refresh"
     token_xor_key: str = "pulseai-xor-key"
     cookie_secure: bool = False
     cookie_samesite: str = "lax"  # lax for local dev, none for cross-site production
@@ -43,15 +45,22 @@ class Settings(BaseSettings):
     auth_forgot_window_seconds: int = 3600
     auth_reset_limit: int = 12
     auth_reset_window_seconds: int = 900
+    auth_refresh_limit: int = 60
+    auth_refresh_window_seconds: int = 900
     # Set true only behind a trusted reverse proxy that overwrites X-Forwarded-For.
     trust_proxy_headers: bool = False
 
-    # Basic abuse protection (per-user daily quotas)
-    daily_note_limit: int = 100
-    daily_ask_limit: int = 30
-    daily_agent_limit: int = 30
-    daily_reindex_limit: int = 10
-    daily_transcribe_limit: int = 20
+    # Abuse protection (per-user and global demo quotas)
+    daily_note_limit: int = 30
+    daily_note_global_limit: int = 500
+    daily_ai_limit: int = 15          # Groq chat total per user/day (Ask + Assistant)
+    daily_ai_global_limit: int = 90    # Groq chat total across all users/day
+    daily_transcribe_limit: int = 15  # Whisper/Groq audio transcriptions per user/day
+    daily_transcribe_global_limit: int = 90
+    daily_reindex_limit: int = 5
+    daily_reindex_global_limit: int = 30
+    daily_email_limit: int = 3        # verification/reset emails per email address/day
+    daily_email_global_limit: int = 30 # Brevo emails total/day (demo safety cap)
 
     # Agent upgrades. LLM planning costs an extra Groq call per agent request,
     # so it is opt-in for free-tier deployments; rules are the safe default.
@@ -65,7 +74,7 @@ class Settings(BaseSettings):
     inprocess_worker_enabled: bool = False
     inprocess_worker_interval_seconds: float = 1.0
 
-    # Kafka (local Redpanda when available; Aiven in cloud)
+    # Kafka (local Redpanda when available; managed Kafka in cloud)
     event_broker: str = "kafka"
     kafka_bootstrap_servers: str = "localhost:19092"
     kafka_security_protocol: str = "PLAINTEXT"

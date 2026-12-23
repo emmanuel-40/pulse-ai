@@ -1,8 +1,11 @@
-﻿from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
 import base64
+import hashlib
+import secrets
+
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, Response, status
@@ -11,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import get_db
+from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
 ALGORITHM = settings.jwt_algorithm
@@ -54,7 +58,12 @@ def verify_password(password: str, password_hash: str) -> bool:
 def create_access_token(user_id: UUID) -> str:
     now = datetime.now(timezone.utc)
     exp = now + timedelta(minutes=settings.access_token_expire_minutes)
-    payload: dict[str, Any] = {"sub": str(user_id), "iat": int(now.timestamp()), "exp": int(exp.timestamp())}
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "iat": int(now.timestamp()),
+        "exp": int(exp.timestamp()),
+        "typ": "access",
+    }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=ALGORITHM)
 
 
@@ -63,6 +72,8 @@ def decode_access_token(token: str) -> UUID:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[ALGORITHM])
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated") from exc
+    if payload.get("typ") not in (None, "access"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     subject = payload.get("sub")
     try:
         return UUID(str(subject))
@@ -70,16 +81,22 @@ def decode_access_token(token: str) -> UUID:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated") from exc
 
 
+def _cookie_kwargs(*, max_age: int) -> dict[str, Any]:
+    return {
+        "max_age": max_age,
+        "httponly": True,
+        "secure": settings.cookie_secure,
+        "samesite": settings.cookie_samesite,
+        "domain": settings.cookie_domain or None,
+        "path": "/",
+    }
+
+
 def set_auth_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=settings.auth_cookie_name,
         value=_obfuscate_token(token),
-        max_age=settings.access_token_expire_minutes * 60,
-        httponly=True,
-        secure=settings.cookie_secure,
-        samesite=settings.cookie_samesite,
-        domain=settings.cookie_domain or None,
-        path="/",
+        **_cookie_kwargs(max_age=settings.access_token_expire_minutes * 60),
     )
 
 
@@ -92,6 +109,113 @@ def clear_auth_cookie(response: Response) -> None:
         domain=settings.cookie_domain or None,
         path="/",
     )
+
+
+def _refresh_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _refresh_expiry() -> datetime:
+    return datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
+
+
+def issue_refresh_token(db: Session, *, user_id: UUID) -> str:
+    raw = secrets.token_urlsafe(48)
+    db.add(
+        RefreshToken(
+            user_id=user_id,
+            token_hash=_refresh_hash(raw),
+            expires_at=_refresh_expiry(),
+        )
+    )
+    db.commit()
+    return raw
+
+
+def set_refresh_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=settings.refresh_cookie_name,
+        value=_obfuscate_token(token),
+        **_cookie_kwargs(max_age=settings.refresh_token_expire_days * 24 * 60 * 60),
+    )
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=settings.refresh_cookie_name,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        domain=settings.cookie_domain or None,
+        path="/",
+    )
+
+
+def set_session_cookies(response: Response, *, access_token: str, refresh_token: str) -> None:
+    set_auth_cookie(response, access_token)
+    set_refresh_cookie(response, refresh_token)
+
+
+def clear_session_cookies(response: Response) -> None:
+    clear_auth_cookie(response)
+    clear_refresh_cookie(response)
+
+
+def _get_refresh_row(db: Session, raw_token: str) -> RefreshToken | None:
+    return db.scalar(select(RefreshToken).where(RefreshToken.token_hash == _refresh_hash(raw_token)))
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def rotate_refresh_token(db: Session, *, raw_token: str) -> tuple[User, str]:
+    row = _get_refresh_row(db, raw_token)
+    now = datetime.now(timezone.utc)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    if row.revoked_at is not None:
+        # Reuse of an already-rotated token suggests theft: revoke the whole session family.
+        if row.replaced_by_hash is not None:
+            revoke_all_refresh_tokens(db, user_id=row.user_id)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    if _aware(row.expires_at) <= now:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    user = db.scalar(select(User).where(User.id == row.user_id))
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    new_raw = secrets.token_urlsafe(48)
+    row.revoked_at = now
+    row.replaced_by_hash = _refresh_hash(new_raw)
+    row.last_used_at = now
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=_refresh_hash(new_raw),
+            expires_at=_refresh_expiry(),
+        )
+    )
+    db.commit()
+    return user, new_raw
+
+
+def revoke_refresh_token(db: Session, *, raw_token: str) -> None:
+    row = _get_refresh_row(db, raw_token)
+    if row is None or row.revoked_at is not None:
+        return
+    row.revoked_at = datetime.now(timezone.utc)
+    row.last_used_at = row.revoked_at
+    db.commit()
+
+
+def revoke_all_refresh_tokens(db: Session, *, user_id: UUID) -> None:
+    now = datetime.now(timezone.utc)
+    rows = list(db.scalars(select(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))))
+    for row in rows:
+        row.revoked_at = now
+    if rows:
+        db.commit()
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:

@@ -33,7 +33,7 @@ from app.services.cache import (
     safe_get,
     safe_set,
 )
-from app.services.limits import DailyLimitExceeded, enforce_daily_limit, raise_limit_http
+from app.services.limits import DailyLimitExceeded, enforce_usage_limit, raise_limit_http
 from app.services.notes import create_note, delete_note, get_note, list_notes
 from app.services.transcription import TranscriptionError, transcribe_audio
 
@@ -71,7 +71,13 @@ def create_note_endpoint(
         raise HTTPException(status_code=400, detail="Idempotency-Key is too long (max 128 chars)")
 
     try:
-        enforce_daily_limit(cache, user_id=current_user.id, action="notes", limit=settings.daily_note_limit)
+        enforce_usage_limit(
+            cache,
+            action="notes",
+            user_limit=settings.daily_note_limit,
+            global_limit=settings.daily_note_global_limit,
+            user_id=current_user.id,
+        )
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)
 
@@ -90,11 +96,12 @@ async def transcribe_note_audio_endpoint(
     current_user: User = Depends(get_current_user),
 ) -> TranscribeResponse:
     try:
-        enforce_daily_limit(
+        enforce_usage_limit(
             cache,
-            user_id=current_user.id,
             action="transcribe",
-            limit=settings.daily_transcribe_limit,
+            user_limit=settings.daily_transcribe_limit,
+            global_limit=settings.daily_transcribe_global_limit,
+            user_id=current_user.id,
         )
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)

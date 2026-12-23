@@ -1,4 +1,4 @@
-﻿import type { z } from "zod";
+import type { z } from "zod";
 
 import {
   agentRunResponseSchema,
@@ -34,7 +34,7 @@ async function parseResponse<T>(response: Response, schema: z.ZodType<T>): Promi
   return schema.parse(await response.json());
 }
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
+async function rawRequest(path: string, init?: RequestInit): Promise<Response> {
   return fetch(`${API_URL}${path}`, {
     credentials: "include",
     ...init,
@@ -44,8 +44,34 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   });
 }
 
+let refreshPromise: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const res = await rawRequest("/api/auth/refresh", { method: "POST" });
+      return res.ok;
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+async function request(path: string, init?: RequestInit, retry = true): Promise<Response> {
+  const response = await rawRequest(path, init);
+  if (response.status !== 401 || !retry) return response;
+  // Don't refresh for auth endpoints themselves.
+  if (path.startsWith("/api/auth/login") || path.startsWith("/api/auth/register") || path.startsWith("/api/auth/verify-email") || path.startsWith("/api/auth/resend-verification") || path.startsWith("/api/auth/forgot-password") || path.startsWith("/api/auth/reset-password") || path.startsWith("/api/auth/refresh") || path.startsWith("/api/auth/logout")) {
+    return response;
+  }
+  const refreshed = await tryRefresh();
+  if (!refreshed) return response;
+  return rawRequest(path, init);
+}
+
 export async function fetchHealth(): Promise<Health> {
-  const response = await request("/healthz");
+  const response = await rawRequest("/healthz");
   return parseResponse(response, healthSchema);
 }
 
@@ -54,7 +80,7 @@ export async function register(email: string, password: string): Promise<Message
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
-  });
+  }, false);
   return parseResponse(response, messageSchema);
 }
 
@@ -63,7 +89,7 @@ export async function verifyEmail(email: string, code: string): Promise<AuthUser
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, code }),
-  });
+  }, false);
   return parseResponse(response, authUserSchema);
 }
 
@@ -72,7 +98,7 @@ export async function resendVerification(email: string): Promise<MessageOut> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
-  });
+  }, false);
   return parseResponse(response, messageSchema);
 }
 
@@ -81,7 +107,7 @@ export async function login(email: string, password: string): Promise<AuthUser> 
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
-  });
+  }, false);
   return parseResponse(response, authUserSchema);
 }
 
@@ -90,7 +116,7 @@ export async function forgotPassword(email: string): Promise<MessageOut> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
-  });
+  }, false);
   return parseResponse(response, messageSchema);
 }
 
@@ -99,12 +125,12 @@ export async function resetPassword(email: string, code: string, newPassword: st
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, code, new_password: newPassword }),
-  });
+  }, false);
   return parseResponse(response, messageSchema);
 }
 
 export async function logout(): Promise<void> {
-  const response = await request("/api/auth/logout", { method: "POST" });
+  const response = await request("/api/auth/logout", { method: "POST" }, false);
   if (!response.ok && response.status !== 204) {
     throw new Error(`HTTP ${response.status}`);
   }

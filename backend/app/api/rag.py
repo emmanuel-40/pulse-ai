@@ -18,7 +18,7 @@ from app.schemas.note import (
 )
 from app.services.auth import get_current_user
 from app.services.cache import Cache, get_cache
-from app.services.limits import DailyLimitExceeded, enforce_daily_limit, raise_limit_http
+from app.services.limits import DailyLimitExceeded, enforce_usage_limit, raise_limit_http
 from app.services.rag import answer_question, search_note_chunks
 from app.services.rag_jobs import enqueue_reindex, get_reindex_job
 
@@ -65,7 +65,13 @@ def ask_rag_endpoint(
     current_user: User = Depends(get_current_user),
 ) -> RagAskResponse:
     try:
-        enforce_daily_limit(cache, user_id=current_user.id, action="ask", limit=settings.daily_ask_limit)
+        enforce_usage_limit(
+            cache,
+            action="AI answers",
+            user_limit=settings.daily_ai_limit,
+            global_limit=settings.daily_ai_global_limit,
+            user_id=current_user.id,
+        )
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)
 
@@ -95,7 +101,13 @@ def reindex_rag_endpoint(
     current_user: User = Depends(get_current_user),
 ) -> RagReindexResponse:
     try:
-        enforce_daily_limit(cache, user_id=current_user.id, action="reindex", limit=settings.daily_reindex_limit)
+        enforce_usage_limit(
+            cache,
+            action="reindex",
+            user_limit=settings.daily_reindex_limit,
+            global_limit=settings.daily_reindex_global_limit,
+            user_id=current_user.id,
+        )
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)
     job = enqueue_reindex(db, owner_id=current_user.id, limit=payload.limit, force=payload.force)
