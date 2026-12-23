@@ -129,6 +129,17 @@ def test_agent_llm_planner_and_memory(db_session, monkeypatch, user) -> None:
     assert calls[-1]["history"][-1]["role"] == "assistant"
 
 
+def test_recent_notes_phrasings_use_recent_tool(monkeypatch, user) -> None:
+    from app.services.agent import _fallback_plan
+
+    for request in ("can you list the last 3 notes", "show my latest notes", "newest notes"):
+        plan = _fallback_plan(request, max_sources=3)
+        assert plan.tool == "recent_notes", request
+
+    assert _fallback_plan("can you list the last 3 notes", max_sources=3).limit == 3
+    assert _fallback_plan("show my notes", max_sources=3).limit == 3
+
+
 def test_followup_search_uses_previous_topic(monkeypatch, user) -> None:
     from app.services.agent import _fallback_plan
 

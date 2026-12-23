@@ -115,6 +115,7 @@ def generate_grounded_answer(
         "You are PulseAI, a helpful assistant. Answer ONLY using the provided note context. "
         "The context is excerpts from the user's saved notes; multiple excerpts may come from the same note. "
         "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
+        "When the context is ordered (newest first), keep that order in your answer. "
         "If the context is insufficient, say you don't have enough information in the notes. "
         "Use recent conversation only to understand follow-up questions, never as a source of facts. "
         "You can only read notes. You cannot delete, edit, create, or save anything, so never claim you did; "
@@ -161,7 +162,7 @@ def plan_agent_action(
     system = (
         "You are the planner for a personal notes assistant. Choose exactly one next tool: "
         "'search_notes' to find note excerpts by topic, or 'recent_notes' to list newest notes. "
-        "Use 'recent_notes' only for requests like show/list/recent/latest notes. "
+        "Use 'recent_notes' for requests like show/list/recent/latest notes or the last N notes. "
         "Return JSON only: {\"tool\": \"search_notes|recent_notes\", \"query\": string|null, \"limit\": 1-5}. "
         "For 'search_notes', use the user's actual question as query, resolving follow-ups "
         "using recent conversation. Never invent notes or facts."

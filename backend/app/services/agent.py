@@ -23,8 +23,17 @@ _UUID_RE = re.compile(
 )
 
 RECENT_MARKERS = (
-    "recent notes", "latest notes", "last notes", "show my notes", "list my notes",
+    "show my notes", "list my notes",
     "what have i saved", "everything i saved", "all my notes",
+)
+# Matches "recent notes", "the last 3 notes", "latest three notes", "newest note", ...
+_RECENT_RE = re.compile(
+    r"\b(?:recent|latest|last|newest)\s+(?:\d+\s+|one\s+|two\s+|three\s+|four\s+|five\s+|few\s+|couple\s+)?notes?\b",
+    re.IGNORECASE,
+)
+_RECENT_COUNT_RE = re.compile(
+    r"\b(?:recent|latest|last|newest)\s+(\d+)\b",
+    re.IGNORECASE,
 )
 
 # The agent is read-only. Refuse write requests up front instead of letting the
@@ -99,8 +108,12 @@ def _fallback_plan(
 ) -> AgentPlan:
     q = request.strip()
     lowered = q.lower()
-    if any(marker in lowered for marker in RECENT_MARKERS):
-        return AgentPlan(tool="recent_notes", limit=max_sources, source="rules")
+    if _RECENT_RE.search(lowered) or any(marker in lowered for marker in RECENT_MARKERS):
+        count = _RECENT_COUNT_RE.search(lowered)
+        limit = max_sources
+        if count:
+            limit = max(1, min(int(count.group(1)), 5))
+        return AgentPlan(tool="recent_notes", limit=limit, source="rules")
 
     query = q
     if history and len(q.split()) <= 5:
