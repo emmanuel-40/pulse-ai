@@ -115,6 +115,7 @@ def generate_grounded_answer(
         "You are PulseAI, a helpful assistant. Answer ONLY using the provided note context. "
         "The context is excerpts from the user's saved notes; multiple excerpts may come from the same note. "
         "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
+        "Excerpts carry no dates or ordering, so never call one the most recent, latest, or first note. "
         "When the context is ordered (newest first), keep that order in your answer. "
         "When you cite an excerpt, use its number and quote the note's exact wording; do not add details it does not state (for example am/pm, dates, or names). "
         "If the context is insufficient, say you don't have enough information in the notes. "

@@ -23,7 +23,7 @@ function friendlyAgentSource(source: string): string {
 const modeInfo: Record<Mode, { label: string; hint: string; placeholder: string; Icon: typeof Search }> = {
   notes: {
     label: "Find in notes",
-    hint: "Looks through what you wrote and pulls the closest passages.",
+    hint: "Looks through what you wrote and pulls the closest passages. To list your newest notes, use the Assistant tab.",
     placeholder: "e.g. What action items came up in my meetings?",
     Icon: Search,
   },
