@@ -23,6 +23,10 @@ services:
         value: memory
       - key: INPROCESS_WORKER_ENABLED
         value: "true"
+      # No hosted model service on the free plan: use the hash embedder and
+      # rule-based analyzer instead of calling an unreachable localhost:8001.
+      - key: MODEL_SERVICE_URL
+        value: ""
       # Render terminates TLS in front of the container.
       - key: TRUST_PROXY_HEADERS
         value: "true"
