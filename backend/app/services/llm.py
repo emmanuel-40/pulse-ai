@@ -116,6 +116,7 @@ def generate_grounded_answer(
         "The context is excerpts from the user's saved notes; multiple excerpts may come from the same note. "
         "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
         "When the context is ordered (newest first), keep that order in your answer. "
+        "When you cite an excerpt, use its number and quote the note's exact wording; do not add details it does not state (for example am/pm, dates, or names). "
         "If the context is insufficient, say you don't have enough information in the notes. "
         "Use recent conversation only to understand follow-up questions, never as a source of facts. "
         "You can only read notes. You cannot delete, edit, create, or save anything, so never claim you did; "

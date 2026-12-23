@@ -188,7 +188,7 @@ export function AskNotesPanel() {
               <ul className="mt-2 flex flex-col gap-1.5">
                 {sources.slice(0, 3).map((source, index) => (
                   <li key={`${index}-${source.slice(0, 24)}`} className="text-xs leading-5 text-slate-400">
-                    <span className="mr-1.5 text-violet-300/70">•</span>
+                    <span className="mr-1.5 text-violet-300/70">{mode === "notes" ? `${index + 1}.` : "•"}</span>
                     {source.length > 180 ? `${source.slice(0, 177)}…` : source}
                   </li>
                 ))}
