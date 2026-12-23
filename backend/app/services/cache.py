@@ -125,11 +125,13 @@ def get_cache() -> Cache:
         return _cache
 
     try:
+        # 2s tolerates hosted Redis (Upstash over TLS) while still failing fast
+        # when Redis is simply absent in local dev.
         client = redis.Redis.from_url(
             settings.redis_url,
             decode_responses=True,
-            socket_connect_timeout=0.2,
-            socket_timeout=0.2,
+            socket_connect_timeout=2.0,
+            socket_timeout=2.0,
         )
         client.ping()
         _cache = RedisCache(client)
