@@ -23,7 +23,8 @@ import {
   type TranscribeResponse,
 } from "../types";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+// An empty VITE_API_URL means same-origin (nginx proxies /api in the kind setup).
+const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 
 async function parseResponse<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   if (!response.ok) {

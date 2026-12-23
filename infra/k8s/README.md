@@ -166,7 +166,7 @@ kubectl -n pulseai port-forward svc/model-service 8001:8001
 - API health via the proxy: <http://127.0.0.1:30080/healthz>
 - Direct API health (only with the 8000 forward): <http://127.0.0.1:8000/healthz>
 
-The frontend image is built with `VITE_API_URL=/api`, and nginx in the frontend pod proxies `/api/` and `/healthz` to `http://backend:8000`. Only the 30080 forward is needed to use the app. Cookies use `COOKIE_SECURE=false` / `SameSite=lax` because this lab is plain HTTP on localhost. **Production must use HTTPS + secure cookies.**
+The frontend image is built with an empty `VITE_API_URL` (same-origin), and nginx in the frontend pod proxies `/api/` and `/healthz` to `http://backend:8000`. Only the 30080 forward is needed to use the app. Cookies use `COOKIE_SECURE=false` / `SameSite=lax` because this lab is plain HTTP on localhost. **Production must use HTTPS + secure cookies.**
 
 ### Model service (trained HF artifacts)
 
