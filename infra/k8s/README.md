@@ -45,8 +45,8 @@ flowchart TB
   end
 
   HOST["Developer machine"] -->|port-forward 30080| FE
-  HOST -->|port-forward 8000| API
-  FE --> API
+  HOST -.->|optional port-forward 8000| API
+  FE -->|nginx proxies /api and /healthz| API
   API --> PG
   API --> RD
   API --> RP
@@ -152,21 +152,21 @@ kubectl -n pulseai get pvc
 ### Reach the app
 
 ```powershell
-# API (browser and curl use this)
-kubectl -n pulseai port-forward svc/backend 8000:8000
-
 # Frontend (NodePort 30080 may not be reachable from Windows Docker Desktop)
 kubectl -n pulseai port-forward svc/frontend 30080:80
+
+# Optional: direct API access for curl or Swagger
+kubectl -n pulseai port-forward svc/backend 8000:8000
 
 # Optional model service
 kubectl -n pulseai port-forward svc/model-service 8001:8001
 ```
 
-- Frontend: <http://127.0.0.1:30080>
-- API health: <http://127.0.0.1:8000/healthz>
-- API readiness: <http://127.0.0.1:8000/readyz>
+- App (UI, API proxy, health): <http://127.0.0.1:30080>
+- API health via the proxy: <http://127.0.0.1:30080/healthz>
+- Direct API health (only with the 8000 forward): <http://127.0.0.1:8000/healthz>
 
-The frontend image is built with `VITE_API_URL=http://127.0.0.1:8000`, which matches the port-forward. Cookies use `COOKIE_SECURE=false` / `SameSite=lax` because this lab is plain HTTP on localhost. **Production must use HTTPS + secure cookies.**
+The frontend image is built with `VITE_API_URL=/api`, and nginx in the frontend pod proxies `/api/` and `/healthz` to `http://backend:8000`. Only the 30080 forward is needed to use the app. Cookies use `COOKIE_SECURE=false` / `SameSite=lax` because this lab is plain HTTP on localhost. **Production must use HTTPS + secure cookies.**
 
 ### Model service (trained HF artifacts)
 
