@@ -26,11 +26,18 @@ import {
 // An empty VITE_API_URL means same-origin (nginx proxies /api in the kind setup).
 const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 
+function friendlyStatus(status: number): string {
+  if (status === 413) return "That file is too large. Please upload a smaller file.";
+  if (status === 429) return "You are sending requests too quickly. Please try again shortly.";
+  if (status >= 500) return "Something went wrong on our side. Please try again.";
+  return `HTTP ${status}`;
+}
+
 async function parseResponse<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
     const detail = body?.detail;
-    throw new Error(typeof detail === "string" ? detail : `HTTP ${response.status}`);
+    throw new Error(typeof detail === "string" ? detail : friendlyStatus(response.status));
   }
   return schema.parse(await response.json());
 }
