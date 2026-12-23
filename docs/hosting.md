@@ -157,6 +157,52 @@ If you want to spend nothing:
 
 This is demo-only. The trained model service is not removed, it is just not hosted on free infrastructure.
 
+Exact env checklist for the free demo:
+
+**Vercel (frontend):**
+- `VITE_API_URL=https://your-api.onrender.com`
+
+**Neon Free (Postgres):** create DB, enable `vector`, copy URL to `DATABASE_URL`, then run `alembic upgrade head` once.
+
+**Upstash Free (Redis):** copy the `rediss://...` URL to `REDIS_URL`.
+
+**Render free web service (API, `backend/Dockerfile`), plain env vars:**
+```env
+APP_ENV=production
+APP_NAME=PulseAI
+LOG_LEVEL=INFO
+CORS_ORIGINS=https://your-frontend.vercel.app
+FRONTEND_URL=https://your-frontend.vercel.app
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=15
+REFRESH_TOKEN_EXPIRE_DAYS=30
+AUTH_COOKIE_NAME=pulseai_access
+REFRESH_COOKIE_NAME=pulseai_refresh
+COOKIE_SECURE=true
+COOKIE_SAMESITE=none
+COOKIE_DOMAIN=
+GROQ_MODEL=openai/gpt-oss-20b
+GROQ_WHISPER_MODEL=whisper-large-v3-turbo
+RAG_ENABLED=true
+AGENT_LLM_PLANNER=false
+EVENT_BROKER=memory
+INPROCESS_WORKER_ENABLED=true
+DAILY_NOTE_LIMIT=30
+DAILY_NOTE_GLOBAL_LIMIT=500
+DAILY_AI_LIMIT=15
+DAILY_AI_GLOBAL_LIMIT=90
+DAILY_TRANSCRIBE_LIMIT=15
+DAILY_TRANSCRIBE_GLOBAL_LIMIT=90
+DAILY_REINDEX_LIMIT=5
+DAILY_REINDEX_GLOBAL_LIMIT=30
+DAILY_EMAIL_LIMIT=3
+DAILY_EMAIL_GLOBAL_LIMIT=30
+AUTH_REFRESH_LIMIT=60
+```
+**Render secret env vars:** `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET_KEY`, `TOKEN_XOR_KEY`, `GROQ_API_KEY`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`.
+
+No Kafka, no separate worker, and no hosted model service on this free profile. Keep `MODEL_SERVICE_URL` unset so the rules/hash fallbacks stay active. Cross-site cookies require `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (Render and Vercel are both HTTPS).
+
 ## 7. Managed Kubernetes options
 
 `kind` is a local learning cluster. It is not a production host. To deploy the same manifests in the cloud, use a managed Kubernetes service.
