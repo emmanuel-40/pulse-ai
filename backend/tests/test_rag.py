@@ -102,6 +102,29 @@ def test_rag_ask_endpoint_falls_back_without_llm(client, db_session, cache, monk
     assert len(body["sources"]) >= 1
 
 
+def test_ask_recent_notes_lists_newest_first(db_session, cache, monkeypatch, user) -> None:
+    from app.services.rag import answer_question
+
+    monkeypatch.setattr(settings, "rag_enabled", False)
+    for index, title in enumerate(("Oldest note", "Middle note", "Newest note")):
+        create_note(
+            db_session,
+            NoteCreate(title=title, content=f"Content for {title.lower()}.", source_type="text"),
+            f"idem-rag-recent-{index}",
+            owner_id=user.id,
+            cache=cache,
+        )
+    db_session.commit()
+
+    result = answer_question(db_session, "list recent notes", owner_id=user.id)
+    assert result.provider == "recent-notes"
+    assert result.matches == []
+    newest = result.answer.index("Newest note")
+    middle = result.answer.index("Middle note")
+    oldest = result.answer.index("Oldest note")
+    assert newest < middle < oldest
+
+
 def test_rag_reindex_endpoint_indexes_existing_notes(client, db_session, cache, monkeypatch, user) -> None:
     # Simulate an older note created before chunk indexing existed.
     monkeypatch.setattr(settings, "rag_enabled", False)

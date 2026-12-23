@@ -12,6 +12,7 @@ from app.models.note import Note
 from app.models.note_chunk import NoteChunk
 from app.services.embeddings import Embedder, get_embedder
 from app.services.llm import generate_grounded_answer
+from app.services.note_intent import recent_notes_count
 
 
 @dataclass(frozen=True)
@@ -255,6 +256,32 @@ def _build_grounded_fallback_answer(question: str, matches: list[ChunkMatch]) ->
     return f"From your notes (most relevant):\n{joined}"
 
 
+def _answer_recent_notes(db: Session, *, owner_id: UUID, count: int) -> RagAnswer | None:
+    # Local import avoids a circular import (notes imports rag for chunk sync).
+    from app.services.notes import list_notes
+
+    notes = list_notes(db, limit=count, offset=0, owner_id=owner_id)
+    if not notes:
+        return RagAnswer(
+            answer="You have not saved any notes yet.",
+            matches=[],
+            model=None,
+            provider="recent-notes",
+        )
+    lines = []
+    for note in notes:
+        title = (note.title or "Untitled").strip()
+        when = note.created_at.strftime("%d %b %Y")
+        snippet = re.sub(r"\s+", " ", note.content).strip()[:140]
+        lines.append(f"- {title} ({when}): {snippet}")
+    return RagAnswer(
+        answer="Your newest notes, newest first:\n" + "\n".join(lines),
+        matches=[],
+        model=None,
+        provider="recent-notes",
+    )
+
+
 def answer_question(
     db: Session,
     question: str,
@@ -262,6 +289,12 @@ def answer_question(
     owner_id: UUID,
     limit: int = 5,
 ) -> RagAnswer:
+    recent_count = recent_notes_count(question)
+    if recent_count is not None:
+        recent = _answer_recent_notes(db, owner_id=owner_id, count=recent_count)
+        if recent is not None:
+            return recent
+
     matches = search_note_chunks(db, question, owner_id=owner_id, limit=limit)
     context_blocks = [m.content for m in matches[: max(1, min(limit, 5))]]
     llm = generate_grounded_answer(question=question, context_blocks=context_blocks)

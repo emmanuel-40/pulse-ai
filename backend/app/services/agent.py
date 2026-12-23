@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.services.cache import Cache
 from app.services.llm import generate_grounded_answer, plan_agent_action
+from app.services.note_intent import recent_notes_count
 from app.services.notes import list_notes
 from app.services.rag import search_note_chunks
 
@@ -31,10 +32,7 @@ _RECENT_RE = re.compile(
     r"\b(?:recent|latest|last|newest)\s+(?:\d+\s+|one\s+|two\s+|three\s+|four\s+|five\s+|few\s+|couple\s+)?notes?\b",
     re.IGNORECASE,
 )
-_RECENT_COUNT_RE = re.compile(
-    r"\b(?:recent|latest|last|newest)\s+(\d+)\b",
-    re.IGNORECASE,
-)
+
 
 # The agent is read-only. Refuse write requests up front instead of letting the
 # answer model claim it deleted or changed something it never touched.
@@ -108,12 +106,11 @@ def _fallback_plan(
 ) -> AgentPlan:
     q = request.strip()
     lowered = q.lower()
+    count = recent_notes_count(request)
+    if count is not None:
+        return AgentPlan(tool="recent_notes", limit=count, source="rules")
     if _RECENT_RE.search(lowered) or any(marker in lowered for marker in RECENT_MARKERS):
-        count = _RECENT_COUNT_RE.search(lowered)
-        limit = max_sources
-        if count:
-            limit = max(1, min(int(count.group(1)), 5))
-        return AgentPlan(tool="recent_notes", limit=limit, source="rules")
+        return AgentPlan(tool="recent_notes", limit=max_sources, source="rules")
 
     query = q
     if history and len(q.split()) <= 5:
