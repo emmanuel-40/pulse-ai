@@ -1,0 +1,91 @@
+# Render Blueprint for the PulseAI demo deployment.
+# One free web service runs the API, the in-process worker, and the frontend
+# proxy is not needed here: Vercel serves the frontend and calls this API.
+# Apply with: Render Dashboard -> New + -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: pulseai-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_NAME
+        value: PulseAI
+      - key: LOG_LEVEL
+        value: INFO
+      # Single free service: in-process broker and worker, no Kafka.
+      - key: EVENT_BROKER
+        value: memory
+      - key: INPROCESS_WORKER_ENABLED
+        value: "true"
+      # Render terminates TLS in front of the container.
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: COOKIE_DOMAIN
+        value: ""
+      - key: AUTH_COOKIE_NAME
+        value: pulseai_access
+      - key: REFRESH_COOKIE_NAME
+        value: pulseai_refresh
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "15"
+      - key: REFRESH_TOKEN_EXPIRE_DAYS
+        value: "30"
+      - key: AUTH_REFRESH_LIMIT
+        value: "60"
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: GROQ_WHISPER_MODEL
+        value: whisper-large-v3-turbo
+      - key: RAG_ENABLED
+        value: "true"
+      - key: AGENT_LLM_PLANNER
+        value: "false"
+      - key: DAILY_NOTE_LIMIT
+        value: "30"
+      - key: DAILY_NOTE_GLOBAL_LIMIT
+        value: "500"
+      - key: DAILY_AI_LIMIT
+        value: "15"
+      - key: DAILY_AI_GLOBAL_LIMIT
+        value: "90"
+      - key: DAILY_TRANSCRIBE_LIMIT
+        value: "15"
+      - key: DAILY_TRANSCRIBE_GLOBAL_LIMIT
+        value: "90"
+      - key: DAILY_REINDEX_LIMIT
+        value: "5"
+      - key: DAILY_REINDEX_GLOBAL_LIMIT
+        value: "30"
+      - key: DAILY_EMAIL_LIMIT
+        value: "3"
+      - key: DAILY_EMAIL_GLOBAL_LIMIT
+        value: "30"
+      # Set these in the Render dashboard after the first deploy.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: TOKEN_XOR_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
