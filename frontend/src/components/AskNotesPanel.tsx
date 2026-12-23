@@ -11,6 +11,15 @@ type AnswerResult = {
   sources: string[];
 };
 
+function friendlyAgentSource(source: string): string {
+  if (source === "recent_notes") return "Looked at your most recent notes";
+  if (source.startsWith("search_notes:")) {
+    const query = source.slice("search_notes:".length).trim();
+    return query ? `Searched your notes for "${query}"` : "Searched your notes";
+  }
+  return source;
+}
+
 const modeInfo: Record<Mode, { label: string; hint: string; placeholder: string; Icon: typeof Search }> = {
   notes: {
     label: "Find in notes",
@@ -38,7 +47,7 @@ export function AskNotesPanel() {
     mutationFn: async (input: { mode: Mode; question: string }): Promise<AnswerResult> => {
       if (input.mode === "agent") {
         const data = await runAgent(input.question);
-        return { answer: data.answer, sources: data.sources };
+        return { answer: data.answer, sources: data.sources.map(friendlyAgentSource) };
       }
       const data = await askNotes(input.question);
       return { answer: data.answer, sources: data.sources.map((source) => source.content) };

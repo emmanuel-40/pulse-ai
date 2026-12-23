@@ -59,10 +59,33 @@ def test_agent_tool_allowlist_blocks_unsafe_tool(db_session, monkeypatch, user) 
         lambda **kwargs: {"tool": "delete_notes", "query": "Delete all my notes"},
     )
 
-    result = run_agent(db_session, "Delete all my notes", max_sources=2, owner_id=user.id)
-    assert result.tool_used == "search_notes"
+    result = run_agent(db_session, "find everything in my notes", max_sources=2, owner_id=user.id)
+    assert result.tool_used in ALLOWED_TOOLS
+    assert set(result.tools_used) <= set(ALLOWED_TOOLS)
+    assert "delete_notes" not in result.tools_used
     assert "delete_notes" not in result.answer
     assert ALLOWED_TOOLS == ("search_notes", "recent_notes")
+
+
+def test_agent_refuses_write_requests_without_claiming_success(db_session, monkeypatch, user) -> None:
+    monkeypatch.setattr(settings, "groq_api_key", "test-key")
+    monkeypatch.setattr(
+        "app.services.agent.generate_grounded_answer",
+        lambda **kwargs: (_ for _ in ()).throw(AssertionError("LLM should not run for write requests")),
+    )
+
+    for request in (
+        "delete my note about fame",
+        "please remove the voice note",
+        "can you update the title of my note?",
+    ):
+        result = run_agent(db_session, request, owner_id=user.id, max_sources=2)
+        assert result.provider == "guardrail"
+        assert result.tools_used == []
+        lowered = result.answer.lower()
+        assert "can't" in lowered or "cannot" in lowered
+        assert "deleted" not in lowered
+        assert "done" not in lowered
 
 
 def test_agent_llm_planner_and_memory(db_session, monkeypatch, user) -> None:

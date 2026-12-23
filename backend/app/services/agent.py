@@ -27,6 +27,26 @@ RECENT_MARKERS = (
     "what have i saved", "everything i saved", "all my notes",
 )
 
+# The agent is read-only. Refuse write requests up front instead of letting the
+# answer model claim it deleted or changed something it never touched.
+_WRITE_VERB_RE = re.compile(
+    r"\b(delete|remove|erase|drop|edit|update|rename|modify|overwrite|create|add|save|write)\b",
+    re.IGNORECASE,
+)
+_WRITE_PREFIX_RE = re.compile(
+    r"^\s*(?:(?:please|kindly|hey|hi|ok|okay)\s+)*"
+    r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?"
+    r"(?:(?:please)\s+)?",
+    re.IGNORECASE,
+)
+
+
+def _write_intent(request: str) -> str | None:
+    """Return the requested write verb when the request asks to change data."""
+    stripped = _WRITE_PREFIX_RE.sub("", request)
+    match = _WRITE_VERB_RE.match(stripped)
+    return match.group(1).lower() if match else None
+
 
 class AgentPlan(BaseModel):
     """Validated decision produced by the planner node."""
@@ -315,6 +335,22 @@ def run_agent(
 ) -> AgentResult:
     max_sources = max(1, min(max_sources, 5))
     cleaned_request = request.strip()
+
+    verb = _write_intent(cleaned_request)
+    if verb is not None:
+        if verb in {"delete", "remove", "erase", "drop"}:
+            hint = "To delete a note, open your library and use the delete button on that note."
+        else:
+            hint = "To add or change notes, use the capture form or your library."
+        return AgentResult(
+            answer=f"I can only read your notes, so I can't {verb} anything. {hint}",
+            provider="guardrail",
+            model=None,
+            tool_used="none",
+            tools_used=[],
+            sources=[],
+        )
+
     history = _load_history(cache, owner_id)
     graph = build_agent_graph(db)
     result = graph.invoke({

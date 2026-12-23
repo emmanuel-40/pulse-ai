@@ -117,6 +117,8 @@ def generate_grounded_answer(
         "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
         "If the context is insufficient, say you don't have enough information in the notes. "
         "Use recent conversation only to understand follow-up questions, never as a source of facts. "
+        "You can only read notes. You cannot delete, edit, create, or save anything, so never claim you did; "
+        "if asked to change data, say you can only read and point to the capture form or library. "
         "Be concise and practical. Use plain sentences or short bullet points. Avoid Markdown tables, ASCII borders, and long dash separators. "
         "Do not mention internal system IDs or implementation details."
     )
