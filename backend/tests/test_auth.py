@@ -1,3 +1,6 @@
+from app.core.config import settings
+
+
 def _register(client, email="a@example.com", password="password123"):
     return client.post("/api/auth/register", json={"email": email, "password": password})
 
@@ -137,3 +140,17 @@ def test_password_reset_revokes_refresh_sessions(client, monkeypatch):
     client.cookies.set("pulseai_refresh", refresh)
     denied = client.post("/api/auth/refresh")
     assert denied.status_code == 401
+
+
+def test_refresh_endpoint_is_rate_limited(client, monkeypatch):
+    codes = {}
+    monkeypatch.setattr("app.api.auth.send_verification_code", lambda e, c: codes.setdefault(e, c))
+    monkeypatch.setattr(settings, "auth_refresh_limit", 2)
+    _register(client, email="limit@example.com")
+    client.post("/api/auth/verify-email", json={"email": "limit@example.com", "code": codes["limit@example.com"]})
+
+    assert client.post("/api/auth/refresh").status_code == 200
+    assert client.post("/api/auth/refresh").status_code == 200
+    limited = client.post("/api/auth/refresh")
+    assert limited.status_code == 429
+    assert "Retry-After" in limited.headers
