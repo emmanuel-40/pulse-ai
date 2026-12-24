@@ -305,4 +305,4 @@ A full local Kubernetes setup lives in [`infra/k8s/README.md`](infra/k8s/README.
 
 ## License
 
-Proprietary. All rights reserved. See `LICENSE` (portfolio viewing only; no reuse/copy/distribution without written permission).
+Proprietary. All rights reserved. See [LICENSE](LICENSE) (portfolio viewing only; no reuse/copy/distribution without written permission).
