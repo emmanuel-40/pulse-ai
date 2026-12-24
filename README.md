@@ -202,6 +202,8 @@ npm run dev -- --host 127.0.0.1 --port 5173
 UI: http://127.0.0.1:5173  
 API: http://127.0.0.1:8000/healthz
 
+`VITE_API_URL` selects the backend: local dev defaults to `http://127.0.0.1:8000`, production builds default to `https://pulse-ai-3c4l.onrender.com`, and an empty value uses the same-origin `/api` proxy (local Kubernetes lab). Set `VITE_API_URL` to override either.
+
 ## API (main)
 
 - `GET /healthz`, `GET /readyz`
