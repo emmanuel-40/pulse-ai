@@ -61,3 +61,41 @@ def test_rate_limit_is_per_ip_when_proxy_headers_are_trusted(client, monkeypatch
         headers={"X-Forwarded-For": "2.2.2.2"},
     )
     assert other.status_code == 401
+
+
+def test_general_throttle_covers_every_api_button(client, monkeypatch):
+    monkeypatch.setattr(settings, "general_rate_limit", 2)
+    monkeypatch.setattr(settings, "general_rate_window_seconds", 60)
+
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.post("/api/rag/search", json={"query": "hello"}).status_code == 401
+    third = client.get("/api/auth/me")
+
+    assert third.status_code == 429
+    assert "Too many requests in a short time" in third.json()["detail"]
+    assert third.headers["retry-after"] == "60"
+
+
+def test_health_and_preflight_are_not_throttled(client, monkeypatch):
+    monkeypatch.setattr(settings, "general_rate_limit", 1)
+    monkeypatch.setattr(settings, "general_rate_window_seconds", 60)
+
+    assert client.get("/healthz").status_code == 200
+    assert client.head("/healthz").status_code == 200
+    preflight = client.options(
+        "/api/auth/login",
+        headers={"Origin": "http://testserver", "Access-Control-Request-Method": "POST"},
+    )
+    assert preflight.status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me").status_code == 429
+
+
+def test_general_throttle_ignores_spoofed_first_forwarded_hop(client, monkeypatch):
+    monkeypatch.setattr(settings, "general_rate_limit", 1)
+    monkeypatch.setattr(settings, "general_rate_window_seconds", 60)
+    monkeypatch.setattr(settings, "trust_proxy_headers", True)
+    headers = {"X-Forwarded-For": "198.51.100.77, 203.0.113.10"}
+
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+    assert client.get("/api/auth/me", headers=headers).status_code == 429

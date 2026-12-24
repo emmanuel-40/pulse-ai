@@ -1,8 +1,9 @@
-"""Small fixed-window rate limiter for auth endpoints.
+"""Fixed-window rate limiting for auth endpoints and all /api requests.
 
 Counters live in the same cache as the rest of the app (Redis in production,
-in-memory for tests/fallback). We count by IP *and* by email so an attacker
-cannot bypass the limit just by changing one of them.
+in-memory for tests/fallback). Auth actions count by IP *and* by email; the
+general throttle counts every /api request by IP so a stranger repeatedly
+pressing buttons cannot overwhelm the process.
 """
 
 from __future__ import annotations
@@ -29,11 +30,16 @@ _LIMITS: dict[str, tuple[str, str]] = {
 
 
 def client_ip(request: Request) -> str:
-    """Get the caller IP, trusting X-Forwarded-For only when configured to."""
+    """Get the caller IP, trusting X-Forwarded-For only when configured to.
+
+    Use the last hop appended by the edge proxy so a client cannot spoof the
+    first entry to get a fresh rate-limit bucket on every request.
+    """
     if settings.trust_proxy_headers:
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            return forwarded.split(",")[0].strip()
+            hops = forwarded.split(",")
+            return hops[-1].strip()
     return request.client.host if request.client else "unknown"
 
 
@@ -78,3 +84,25 @@ def enforce_auth_rate_limit(
                 detail="Too many attempts. Please try again in a few minutes.",
                 headers={"Retry-After": str(window)},
             )
+
+
+def enforce_general_rate_limit(request: Request, cache: Cache) -> None:
+    """Broad per-IP throttle across every /api endpoint.
+
+    Stops a stranger (or a buggy loop) from hammering buttons repeatedly and
+    overwhelming the free-tier process. Health probes and CORS preflight are
+    handled by the caller and never counted.
+    """
+    limit = int(settings.general_rate_limit)
+    window = int(settings.general_rate_window_seconds)
+    if limit <= 0:
+        return
+
+    key = f"ratelimit:general:ip:{_hashed_part(client_ip(request))}"
+    count = _count(cache, key, window)
+    if count > limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests in a short time. Please slow down and try again in a few seconds.",
+            headers={"Retry-After": str(window)},
+        )

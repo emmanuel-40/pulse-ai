@@ -230,7 +230,7 @@ npm run build
 
 ## Demo limits / abuse protection
 
-This is a public portfolio demo. Per-user **and** global daily limits are enforced for notes, Ask + Assistant chat (shared), voice transcription, reindex, and Brevo email codes, with friendly "try again tomorrow" messages on `429`. Auth endpoints (`register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `reset-password`, `refresh`) use fixed-window rate limits per IP (and per email where applicable), configurable via `AUTH_*_LIMIT` / `AUTH_*_WINDOW_SECONDS`, returning `429` with `Retry-After`.
+This is a public portfolio demo. Per-user **and** global daily limits are enforced for notes, Ask + Assistant chat (shared), voice transcription, reindex, and Brevo email codes, with friendly "try again tomorrow" messages on `429`. Auth endpoints (`register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `reset-password`, `refresh`) use fixed-window rate limits per IP (and per email where applicable), configurable via `AUTH_*_LIMIT` / `AUTH_*_WINDOW_SECONDS`, returning `429` with `Retry-After`. A broad per-IP throttle (30 requests / 60 seconds, `GENERAL_RATE_LIMIT` / `GENERAL_RATE_WINDOW_SECONDS`) counts every `/api` request (health probes and CORS preflight are exempt) so a stranger rapidly pressing buttons cannot overwhelm the free-tier process.
 
 ## Free-tier hosting map (honest 2026 reality)
 

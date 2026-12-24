@@ -18,6 +18,7 @@ from app.services.cache import InMemoryCache, get_cache
 def _test_settings():
     settings.jwt_secret_key = "test-jwt-secret-key-that-is-long-enough-32-bytes"
     settings.token_xor_key = "test-xor-key"
+    settings.cors_origins = "http://localhost:5173,http://127.0.0.1:5173,http://testserver"
     settings.daily_note_limit = 1000
     settings.daily_note_global_limit = 10000
     settings.daily_ai_limit = 1000
@@ -35,6 +36,8 @@ def _test_settings():
     settings.auth_forgot_limit = 1000
     settings.auth_reset_limit = 1000
     settings.auth_refresh_limit = 1000
+    settings.general_rate_limit = 1000
+    settings.general_rate_window_seconds = 60
     settings.trust_proxy_headers = False
     settings.brevo_api_key = ""
     settings.brevo_sender_email = ""
@@ -87,6 +90,7 @@ def client(db_session, cache):
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_cache] = override_get_cache
+    app.state.cache = cache
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
