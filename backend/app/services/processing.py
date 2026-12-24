@@ -110,14 +110,18 @@ def analyze_locally(content: str) -> dict[str, object]:
     }
 
 
-def analyze_content(note: Note) -> dict[str, object]:
+def analyze_content(
+    note: Note,
+    cache: Cache | None = None,
+    user_id: uuid.UUID | None = None,
+) -> dict[str, object]:
     payload = {
         "note_id": str(note.id),
         "title": note.title,
         "content": note.content,
         "source_type": note.source_type,
     }
-    result = analyze_note(payload)
+    result = analyze_note(payload, cache=cache, user_id=user_id)
     if result is None:
         return analyze_locally(note.content)
 
@@ -232,7 +236,7 @@ def process_event(
             raise RuntimeError("Note disappeared after claim")
         owner_id = note.owner_id
 
-        analysis = analyze_content(note)
+        analysis = analyze_content(note, cache=cache, user_id=owner_id)
         db.merge(
             NoteAnalysis(
                 note_id=note_id,

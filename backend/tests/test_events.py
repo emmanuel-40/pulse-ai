@@ -45,7 +45,10 @@ def _stale(db_session, note_id):
 
 
 def test_process_event_completes_note(db_session, user, broker, cache, monkeypatch):
-    monkeypatch.setattr("app.services.processing.analyze_note", lambda payload: None)
+    monkeypatch.setattr(
+        "app.services.processing.analyze_note",
+        lambda payload, cache=None, user_id=None: None,
+    )
     note = _make_note(db_session, user)
     event_id = enqueue_note_created(db_session, note)
     db_session.commit()
