@@ -3,6 +3,7 @@ import { FileText, FileUp, Loader2, Mic, Sparkles, Square, UploadCloud, X } from
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 
 import { createNote, extractAttachment, transcribeAudio } from "../api/client";
+import { trimVoiceActivity, warmUpVoiceTrim } from "../lib/speechTrim";
 import { createNoteInputSchema, type CreateNoteInput } from "../types";
 import { newRequestKey } from "../utils/requestKey";
 
@@ -45,6 +46,10 @@ export function NoteForm() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [transcribing]);
+
+  useEffect(() => {
+    if (mode === "voice") warmUpVoiceTrim();
+  }, [mode]);
 
   useEffect(() => {
     return () => {
@@ -111,7 +116,18 @@ export function NoteForm() {
     setTranscribing(true);
     setError("");
     try {
-      const result = await transcribeAudio(new File([blob], name, { type: blob.type || "audio/webm" }));
+      const source =
+        blob instanceof File ? blob : new File([blob], name, { type: blob.type || "audio/webm" });
+      // Cut the stretches where nobody is talking (music beds, long pauses)
+      // before uploading: Whisper invents text over non-speech audio, and a
+      // shorter file also uploads faster. Falls back to the original file.
+      const trim = await trimVoiceActivity(source);
+      console.debug(
+        trim.trimmed
+          ? `[voice] dropped ${Math.round(trim.removedRatio * 100)}% non-speech audio`
+          : `[voice] uploaded original (${trim.reason})`,
+      );
+      const result = await transcribeAudio(trim.file);
       setContent((prev) => (prev.trim() ? `${prev.trim()}\n\n${result.text}` : result.text));
       setSourceType("audio");
       setFileName(name);
@@ -253,9 +269,9 @@ export function NoteForm() {
                   <Square className="h-4 w-4" /> Stop recording
                 </button>
               )}
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10">
+              <label className={`inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10 ${transcribing ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
                 <UploadCloud className="h-4 w-4" /> Upload audio
-                <input type="file" className="hidden" accept="audio/*,.webm,.mp3,.wav,.m4a,.ogg" onChange={(e) => void onAudioFileChange(e)} />
+                <input type="file" className="hidden" accept="audio/*,.webm,.mp3,.wav,.m4a,.ogg" disabled={transcribing} onChange={(e) => void onAudioFileChange(e)} />
               </label>
               {recording && <span className="inline-flex items-center gap-2 text-xs text-rose-300"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />Recording...</span>}
               {transcribing && <span className="inline-flex items-center gap-2 text-xs text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />Transcribing{transcribeSeconds > 0 ? ` (${transcribeSeconds}s)` : "..."}</span>}
