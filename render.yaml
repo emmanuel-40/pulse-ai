@@ -11,6 +11,9 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
+    # Render deploys only after the GitHub Actions CI checks on this commit pass.
+    # Same setting as Dashboard -> Settings -> Auto-Deploy -> After CI Checks Pass.
+    autoDeployTrigger: checksPass
     envVars:
       - key: APP_ENV
         value: production

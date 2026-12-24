@@ -203,6 +203,31 @@ AUTH_REFRESH_LIMIT=60
 
 No Kafka, no separate worker, and no hosted model service on this free profile. Keep `MODEL_SERVICE_URL` unset so the rules/hash fallbacks stay active. Cross-site cookies require `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (Render and Vercel are both HTTPS).
 
+### Keep the free demo alive with UptimeRobot
+
+Live demo URLs:
+- Frontend (Vercel): `https://pulseai-site.vercel.app`
+- Backend (Render): `https://pulse-ai-3c4l.onrender.com`
+
+Create one free monitor in [UptimeRobot](https://uptimerobot.com/):
+
+| Setting | Value |
+|---|---|
+| Monitor type | Keyword (uses GET on the free plan) |
+| URL | `https://pulse-ai-3c4l.onrender.com/healthz` |
+| Keyword | `"status":"ok"` |
+| Monitoring interval | 5 minutes (free plan default) |
+| Timeout | 30 seconds (checks run from North America) |
+| Alert contact | Your email |
+
+What this does:
+- **Render free web service:** a request every 5 minutes stays inside the 15-minute inactivity window, so the API does not spin down and visitors avoid the ~50 second cold start.
+- **Upstash free Redis:** `/healthz` sends a best-effort `PING` to Redis on every check. That counts as real database activity, so the free database does not get archived after 30 idle days. Upstash sends warning emails before archiving, and keeps a restorable backup.
+- **Neon Free Postgres:** `/healthz` deliberately does **not** query Postgres. Neon's compute may suspend after inactivity, which is fine: your data stays intact and the next real request wakes it automatically. Pinging Postgres every 5 minutes would consume Neon's 100 CU-hours/month allowance.
+- **Vercel frontend:** static CDN hosting has no spin-down, so it needs no keep-alive ping. Optionally add a second HTTP(s) monitor for `https://pulseai-site.vercel.app` just for alerts.
+
+UptimeRobot's free plan includes 50 monitors at a 5-minute interval. One monitor sends about 288 requests/day, well inside Upstash's free command allowance and Render's free bandwidth.
+
 ## 7. Managed Kubernetes options
 
 `kind` is a local learning cluster. It is not a production host. To deploy the same manifests in the cloud, use a managed Kubernetes service.

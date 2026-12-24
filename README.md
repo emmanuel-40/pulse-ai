@@ -257,7 +257,9 @@ flowchart LR
 | Email | Brevo Free | 300 emails/day. |
 | Model service | Not free | The CPU/torch image with ~3.4 GB HF artifacts does not fit free tiers. For the free demo only, run it locally or mock `/analyze` + `/embed`. **In production it is a normal hosted service, not a missing component.** |
 
-Recommended free setup: Vercel ? Render ? Neon ? Upstash ? Groq ? Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and a local or mocked model service. The kind lab remains the full-fidelity reference architecture.
+Recommended free setup: Vercel, Render, Neon, Upstash, Groq, and Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and a local or mocked model service. The kind lab remains the full-fidelity reference architecture.
+
+Live demo: [pulseai-site.vercel.app](https://pulseai-site.vercel.app), backed by `https://pulse-ai-3c4l.onrender.com`. A free UptimeRobot keyword monitor checks `https://pulse-ai-3c4l.onrender.com/healthz` every 5 minutes to keep Render awake and send a `PING` to Upstash Redis. See [`docs/hosting.md`](docs/hosting.md) for the exact settings.
 
 ### Production: every component is hosted
 
@@ -287,6 +289,14 @@ Important hosting clarifications:
 
 Official limit docs: [Vercel](https://vercel.com/docs/limits), [Render](https://render.com/docs/free), [Neon](https://neon.com/docs/introduction/plans), [Upstash](https://upstash.com/pricing/redis.md), [Groq](https://console.groq.com/docs/rate-limits), [Brevo](https://help.brevo.com/hc/en-us/articles/208580669-What-are-the-limits-of-the-Free-plan).
 
+## CI/CD
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request to `main`:
+- **Backend:** critical Ruff checks (`E9,F63,F7,F82`) and the full pytest suite (SQLite in-memory, no external services needed).
+- **Frontend:** `npm ci`, TypeScript check, and Vite production build.
+
+Render's auto-deploy is set to **After CI Checks Pass** (`autoDeployTrigger: checksPass` in `render.yaml`, or Dashboard -> Settings -> Auto-Deploy). It detects the GitHub Actions checks on each commit and deploys only when all of them pass.
+
 ## Local Kubernetes lab (learning)
 
 A full local Kubernetes setup lives in [`infra/k8s/README.md`](infra/k8s/README.md). It uses `kind` + Docker and teaches Deployments, Services, ConfigMaps/Secrets, probes, StatefulSets/PVCs, Jobs, HPA, rollouts, and debugging. It is a learning environment, not a production deployment.
@@ -303,7 +313,7 @@ A full local Kubernetes setup lives in [`infra/k8s/README.md`](infra/k8s/README.
 - [x] Auth/IP rate limits (register/login/verify/resend/forgot/reset)
 - [x] Local Kubernetes lab (kind) + learning guide
 - [x] Global + per-user demo quota caps across AI/email actions (Groq chat, Whisper, Brevo codes, notes/reindex)
-- [ ] CI quality gates / deployment hardening
+- [x] CI quality gates / deployment hardening
 
 ## License
 

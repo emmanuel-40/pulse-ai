@@ -14,6 +14,8 @@ ITEM_TTL_SECONDS = 120
 
 
 class Cache(Protocol):
+    def ping(self) -> bool: ...
+
     def get(self, key: str) -> str | None: ...
 
     def set(self, key: str, value: str, ttl: int) -> None: ...
@@ -27,6 +29,9 @@ class Cache(Protocol):
 
 class InMemoryCache:
     """Small cache used by tests and as a safe fallback."""
+
+    def ping(self) -> bool:
+        return True
 
     def __init__(self) -> None:
         self._data: dict[str, tuple[str, float | None]] = {}
@@ -90,6 +95,9 @@ class InMemoryCache:
 class RedisCache:
     def __init__(self, client: redis.Redis) -> None:
         self.client = client
+
+    def ping(self) -> bool:
+        return bool(self.client.ping())
 
     def get(self, key: str) -> str | None:
         return self.client.get(key)

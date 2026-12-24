@@ -103,17 +103,22 @@ def test_rag_ask_endpoint_falls_back_without_llm(client, db_session, cache, monk
 
 
 def test_ask_recent_notes_lists_newest_first(db_session, cache, monkeypatch, user) -> None:
+    from datetime import datetime, timedelta, timezone
+
     from app.services.rag import answer_question
 
     monkeypatch.setattr(settings, "rag_enabled", False)
+    base = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
     for index, title in enumerate(("Oldest note", "Middle note", "Newest note")):
-        create_note(
+        note = create_note(
             db_session,
             NoteCreate(title=title, content=f"Content for {title.lower()}.", source_type="text"),
             f"idem-rag-recent-{index}",
             owner_id=user.id,
             cache=cache,
         )
+        # Pin distinct timestamps so fast clocks cannot tie on created_at.
+        note.created_at = base + timedelta(minutes=index)
     db_session.commit()
 
     result = answer_question(db_session, "list recent notes", owner_id=user.id)
