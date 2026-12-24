@@ -13,6 +13,11 @@ def test_healthz() -> None:
     assert body["service"] == "PulseAI"
 
 
+def test_healthz_supports_head_for_uptime_monitors() -> None:
+    response = TestClient(app).head("/healthz")
+    assert response.status_code == 200
+
+
 def test_healthz_pings_cache_without_failing_liveness(monkeypatch) -> None:
     from app.api import health
 

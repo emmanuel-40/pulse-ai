@@ -213,12 +213,13 @@ Create one free monitor in [UptimeRobot](https://uptimerobot.com/):
 
 | Setting | Value |
 |---|---|
-| Monitor type | Keyword (uses GET on the free plan) |
+| Monitor type | HTTP(S) (free plan uses HEAD; GET also works) |
 | URL | `https://pulse-ai-3c4l.onrender.com/healthz` |
-| Keyword | `"status":"ok"` |
 | Monitoring interval | 5 minutes (free plan default) |
 | Timeout | 30 seconds (checks run from North America) |
 | Alert contact | Your email |
+
+Both `HEAD` and `GET` return `200` on `/healthz`, so a Keyword monitor (GET) with keyword `"status":"ok"` works too.
 
 What this does:
 - **Render free web service:** a request every 5 minutes stays inside the 15-minute inactivity window, so the API does not spin down and visitors avoid the ~50 second cold start.

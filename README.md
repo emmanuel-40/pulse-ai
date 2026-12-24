@@ -259,7 +259,7 @@ flowchart LR
 
 Recommended free setup: Vercel, Render, Neon, Upstash, Groq, and Brevo, with `EVENT_BROKER=memory`, `INPROCESS_WORKER_ENABLED=true`, and a local or mocked model service. The kind lab remains the full-fidelity reference architecture.
 
-Live demo: [pulseai-site.vercel.app](https://pulseai-site.vercel.app), backed by `https://pulse-ai-3c4l.onrender.com`. A free UptimeRobot keyword monitor checks `https://pulse-ai-3c4l.onrender.com/healthz` every 5 minutes to keep Render awake and send a `PING` to Upstash Redis. See [`docs/hosting.md`](docs/hosting.md) for the exact settings.
+Live demo: [pulseai-site.vercel.app](https://pulseai-site.vercel.app), backed by `https://pulse-ai-3c4l.onrender.com`. A free UptimeRobot monitor checks `https://pulse-ai-3c4l.onrender.com/healthz` every 5 minutes (HEAD or GET) to keep Render awake and send a `PING` to Upstash Redis. See [`docs/hosting.md`](docs/hosting.md) for the exact settings.
 
 ### Production: every component is hosted
 
