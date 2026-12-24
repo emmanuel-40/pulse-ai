@@ -24,32 +24,58 @@ import {
 } from "../types";
 
 // An empty VITE_API_URL means same-origin (nginx proxies /api in the kind setup).
-const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
+// Set VITE_API_URL in the environment to override the hosted demo API.
+const DEFAULT_HOSTED_API_URL = "https://pulse-ai-3c4l.onrender.com";
+const API_URL =
+  import.meta.env.VITE_API_URL ??
+  (import.meta.env.DEV ? "http://127.0.0.1:8000" : DEFAULT_HOSTED_API_URL);
 
 function friendlyStatus(status: number): string {
+  if (status === 400) return "That request could not be processed. Please check what you entered.";
+  if (status === 401) return "Please sign in again to continue.";
+  if (status === 403) return "You do not have access to this.";
+  if (status === 404) return "We could not find what you were looking for.";
+  if (status === 408 || status === 504) return "That took too long. Please try again.";
   if (status === 413) return "That file is too large. Please upload a smaller file.";
   if (status === 429) return "You are sending requests too quickly. Please try again shortly.";
-  if (status >= 500) return "Something went wrong on our side. Please try again.";
+  if (status === 502 || status === 503) {
+    return "PulseAI is starting up or temporarily unavailable. Free hosting can take about a minute to wake up, so please try again shortly.";
+  }
+  if (status >= 500) return "Something went wrong on our side. Please try again in a moment.";
   return `HTTP ${status}`;
+}
+
+async function errorDetail(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  return typeof body?.detail === "string" ? body.detail : friendlyStatus(response.status);
 }
 
 async function parseResponse<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
-    const detail = body?.detail;
-    throw new Error(typeof detail === "string" ? detail : friendlyStatus(response.status));
+    throw new Error(await errorDetail(response));
   }
-  return schema.parse(await response.json());
+  try {
+    return schema.parse(await response.json());
+  } catch {
+    throw new Error("PulseAI returned an unexpected response. Please try again.");
+  }
 }
 
+const UNREACHABLE_MESSAGE =
+  "Could not reach PulseAI. The server may be waking up after being idle, please try again in a moment.";
+
 async function rawRequest(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${API_URL}${path}`, {
-    credentials: "include",
-    ...init,
-    headers: {
-      ...(init?.headers || {}),
-    },
-  });
+  try {
+    return await fetch(`${API_URL}${path}`, {
+      credentials: "include",
+      ...init,
+      headers: {
+        ...(init?.headers || {}),
+      },
+    });
+  } catch {
+    throw new Error(UNREACHABLE_MESSAGE);
+  }
 }
 
 let refreshPromise: Promise<boolean> | null = null;
@@ -140,7 +166,7 @@ export async function resetPassword(email: string, code: string, newPassword: st
 export async function logout(): Promise<void> {
   const response = await request("/api/auth/logout", { method: "POST" }, false);
   if (!response.ok && response.status !== 204) {
-    throw new Error(`HTTP ${response.status}`);
+    throw new Error(await errorDetail(response));
   }
 }
 
@@ -182,9 +208,7 @@ export async function createNote(input: CreateNoteInput, idempotencyKey: string)
 export async function deleteNote(id: string): Promise<void> {
   const response = await request(`/api/notes/${id}`, { method: "DELETE" });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
-    const detail = body?.detail;
-    throw new Error(typeof detail === "string" ? detail : `HTTP ${response.status}`);
+    throw new Error(await errorDetail(response));
   }
 }
 
