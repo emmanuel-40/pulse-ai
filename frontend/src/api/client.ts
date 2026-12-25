@@ -246,7 +246,7 @@ export async function transcribeAudio(file: Blob): Promise<TranscribeResponse> {
   const job = await parseResponse(response, transcribeJobResponseSchema);
 
   const started = Date.now();
-  while (Date.now() - started < 150000) {
+  while (Date.now() - started < 300000) {
     const statusRes = await request(`/api/notes/transcribe/${encodeURIComponent(job.job_id)}`, { timeoutMs: 30000 });
     const status = await parseResponse(statusRes, transcribeStatusResponseSchema);
     if (status.status === "completed" && status.text) {
@@ -258,7 +258,7 @@ export async function transcribeAudio(file: Blob): Promise<TranscribeResponse> {
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 
-  throw new Error("Transcription is taking too long. Please try again.");
+  throw new Error("Transcription is taking longer than expected. Please try again with a shorter audio file.");
 }
 
 export async function createNote(input: CreateNoteInput, idempotencyKey: string): Promise<Note> {
