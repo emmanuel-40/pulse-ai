@@ -64,6 +64,22 @@ export const transcribeResponseSchema = z.object({
 });
 export type TranscribeResponse = z.infer<typeof transcribeResponseSchema>;
 
+export const transcribeJobResponseSchema = z.object({
+  job_id: z.string(),
+  status: z.string(),
+  filename: z.string(),
+});
+export type TranscribeJobResponse = z.infer<typeof transcribeJobResponseSchema>;
+
+export const transcribeStatusResponseSchema = z.object({
+  job_id: z.string(),
+  status: z.string(),
+  filename: z.string(),
+  text: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+});
+export type TranscribeStatusResponse = z.infer<typeof transcribeStatusResponseSchema>;
+
 export const ragChunkSchema = z.object({
   note_id: z.string().uuid(),
   chunk_index: z.number().int(),

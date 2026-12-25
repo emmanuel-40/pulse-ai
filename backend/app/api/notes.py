@@ -2,6 +2,7 @@
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     File,
     Header,
@@ -19,7 +20,12 @@ from app.core.errors import IdempotencyConflict, NoteNotFound
 from app.db.session import get_db
 from app.models.note import Note
 from app.models.user import User
-from app.schemas.note import NoteCreate, NoteOut, TranscribeResponse
+from app.schemas.note import (
+    NoteCreate,
+    NoteOut,
+    TranscribeJobResponse,
+    TranscribeStatusResponse,
+)
 from app.services.auth import get_current_user
 from app.services.cache import (
     ITEM_TTL_SECONDS,
@@ -90,12 +96,58 @@ def create_note_endpoint(
     return NoteOut.model_validate(_serialize_note(note))
 
 
-@router.post("/transcribe", response_model=TranscribeResponse)
+def _transcribe_job_key(job_id: str) -> str:
+    return f"transcribe:job:{job_id}"
+
+
+def _set_transcribe_job(cache: Cache, job_id: str, payload: dict) -> None:
+    safe_set(cache, _transcribe_job_key(job_id), dumps(payload), 60 * 30)
+
+
+def _run_transcribe_job(
+    cache: Cache,
+    *,
+    job_id: str,
+    data: bytes,
+    content_type: str | None,
+    filename: str,
+    transcript_cache_key: str,
+) -> None:
+    try:
+        result = transcribe_audio(data=data, content_type=content_type, filename=filename)
+        safe_set(cache, transcript_cache_key, result.text, 60 * 60 * 24)
+        _set_transcribe_job(cache, job_id, {
+            "job_id": job_id,
+            "status": "completed",
+            "filename": filename,
+            "text": result.text,
+            "error": None,
+        })
+    except TranscriptionError as exc:
+        _set_transcribe_job(cache, job_id, {
+            "job_id": job_id,
+            "status": "failed",
+            "filename": filename,
+            "text": None,
+            "error": str(exc),
+        })
+    except Exception:
+        _set_transcribe_job(cache, job_id, {
+            "job_id": job_id,
+            "status": "failed",
+            "filename": filename,
+            "text": None,
+            "error": "Could not transcribe that audio. Please try again.",
+        })
+
+
+@router.post("/transcribe", response_model=TranscribeJobResponse)
 async def transcribe_note_audio_endpoint(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     cache: Cache = Depends(get_cache),
     current_user: User = Depends(get_current_user),
-) -> TranscribeResponse:
+) -> TranscribeJobResponse:
     try:
         # Blocking Redis call: keep it off the event loop (this endpoint is async).
         await run_in_threadpool(
@@ -116,23 +168,54 @@ async def transcribe_note_audio_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Audio file is too large. Max size is {settings.max_audio_upload_mb} MB.",
         )
+
     # Cache transcript for identical audio to avoid re-transcribing the same file.
     import hashlib
     audio_hash = hashlib.sha256(data).hexdigest()
     transcript_cache_key = f"transcript:{audio_hash}"
     cached = safe_get(cache, transcript_cache_key)
+    filename = file.filename or "voice-note.webm"
+    job_id = uuid.uuid4().hex
     if cached:
-        return TranscribeResponse(text=cached, filename=file.filename or "voice-note.webm")
-    try:
-        # Transcription is a blocking HTTP call; keep the event loop free while it runs.
-        result = await run_in_threadpool(
-            transcribe_audio, data=data, content_type=file.content_type, filename=file.filename
-        )
-    except TranscriptionError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        _set_transcribe_job(cache, job_id, {
+            "job_id": job_id,
+            "status": "completed",
+            "filename": filename,
+            "text": cached,
+            "error": None,
+        })
+        return TranscribeJobResponse(job_id=job_id, status="completed", filename=filename)
 
-    safe_set(cache, transcript_cache_key, result.text, 60 * 60 * 24)
-    return TranscribeResponse(text=result.text, filename=file.filename or "voice-note.webm")
+    _set_transcribe_job(cache, job_id, {
+        "job_id": job_id,
+        "status": "pending",
+        "filename": filename,
+        "text": None,
+        "error": None,
+    })
+    background_tasks.add_task(
+        _run_transcribe_job,
+        cache,
+        job_id=job_id,
+        data=data,
+        content_type=file.content_type,
+        filename=filename,
+        transcript_cache_key=transcript_cache_key,
+    )
+    return TranscribeJobResponse(job_id=job_id, status="pending", filename=filename)
+
+
+@router.get("/transcribe/{job_id}", response_model=TranscribeStatusResponse)
+def get_transcribe_job_endpoint(
+    job_id: str,
+    cache: Cache = Depends(get_cache),
+    current_user: User = Depends(get_current_user),
+) -> TranscribeStatusResponse:
+    cached = safe_get(cache, _transcribe_job_key(job_id))
+    if not cached:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transcription job not found.")
+    payload = loads(cached)
+    return TranscribeStatusResponse(**payload)
 
 
 @router.get("", response_model=list[NoteOut])

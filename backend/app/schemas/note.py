@@ -23,6 +23,20 @@ class TranscribeResponse(BaseModel):
     filename: str
 
 
+class TranscribeJobResponse(BaseModel):
+    job_id: str
+    status: str
+    filename: str
+
+
+class TranscribeStatusResponse(BaseModel):
+    job_id: str
+    status: str
+    filename: str
+    text: str | None = None
+    error: str | None = None
+
+
 class NoteOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

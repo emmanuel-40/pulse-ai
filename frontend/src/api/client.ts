@@ -10,7 +10,8 @@ import {
   notesSchema,
   ragAskResponseSchema,
   ragReindexResponseSchema,
-  transcribeResponseSchema,
+  transcribeJobResponseSchema,
+  transcribeStatusResponseSchema,
   type AgentRunResponse,
   type AttachmentExtract,
   type AuthUser,
@@ -141,7 +142,7 @@ async function tryRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-async function request(path: string, init?: RequestInit, retry = true): Promise<Response> {
+async function request(path: string, init?: RequestInit & { timeoutMs?: number }, retry = true): Promise<Response> {
   const response = await rawRequest(path, init);
   if (response.status !== 401 || !retry) return response;
   // Don't refresh for auth endpoints themselves.
@@ -241,8 +242,23 @@ export async function transcribeAudio(file: Blob): Promise<TranscribeResponse> {
   const formData = new FormData();
   const name = file instanceof File && file.name ? file.name : "voice-note.webm";
   formData.append("file", file, name);
-  const response = await request("/api/notes/transcribe", { method: "POST", body: formData });
-  return parseResponse(response, transcribeResponseSchema);
+  const response = await request("/api/notes/transcribe", { method: "POST", body: formData, timeoutMs: 60000 });
+  const job = await parseResponse(response, transcribeJobResponseSchema);
+
+  const started = Date.now();
+  while (Date.now() - started < 150000) {
+    const statusRes = await request(`/api/notes/transcribe/${encodeURIComponent(job.job_id)}`, { timeoutMs: 30000 });
+    const status = await parseResponse(statusRes, transcribeStatusResponseSchema);
+    if (status.status === "completed" && status.text) {
+      return { text: status.text, filename: status.filename };
+    }
+    if (status.status === "failed") {
+      throw new Error(status.error || "Could not transcribe that audio. Please try again.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+
+  throw new Error("Transcription is taking too long. Please try again.");
 }
 
 export async function createNote(input: CreateNoteInput, idempotencyKey: string): Promise<Note> {
