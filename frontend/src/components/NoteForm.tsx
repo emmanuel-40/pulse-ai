@@ -3,6 +3,7 @@ import { FileText, FileUp, Loader2, Mic, Sparkles, Square, UploadCloud, X } from
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 
 import { createNote, extractAttachment, transcribeAudio } from "../api/client";
+import { trimVoiceActivity, warmUpVoiceTrim } from "../lib/speechTrim";
 import { createNoteInputSchema, type CreateNoteInput } from "../types";
 import { newRequestKey } from "../utils/requestKey";
 
@@ -28,6 +29,7 @@ export function NoteForm() {
   const [charCount, setCharCount] = useState<number | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [transcribePhase, setTranscribePhase] = useState<"preparing" | "transcribing" | "">("");
   const [transcribeSeconds, setTranscribeSeconds] = useState(0);
   const [recording, setRecording] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -35,8 +37,13 @@ export function NoteForm() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (mode === "voice") warmUpVoiceTrim();
+  }, [mode]);
+
+  useEffect(() => {
     if (!transcribing) {
       setTranscribeSeconds(0);
+      setTranscribePhase("");
       return;
     }
     const startedAt = Date.now();
@@ -83,6 +90,9 @@ export function NoteForm() {
     }
     setError("");
     setExtracting(true);
+    setContent("");
+    setFileName(file.name);
+    setCharCount(null);
     try {
       const result = await extractAttachment(file);
       setContent(result.text);
@@ -131,7 +141,13 @@ export function NoteForm() {
     try {
       const source =
         blob instanceof File ? blob : new File([blob], name, { type: blob.type || "audio/webm" });
-      const result = await transcribeAudio(source);
+      const trim = await trimVoiceActivity(source);
+      console.info(
+        trim.trimmed
+          ? `[voice] dropped ${Math.round(trim.removedRatio * 100)}% non-speech audio`
+          : `[voice] uploaded original (${trim.reason})`,
+      );
+      const result = await transcribeAudio(trim.file);
       setContent(result.text);
       setSourceType("audio");
       setFileName(result.filename || name);
@@ -288,8 +304,26 @@ export function NoteForm() {
                 <input type="file" className="hidden" accept="audio/*,.webm,.mp3,.wav,.m4a,.ogg" disabled={transcribing} onChange={(e) => void onAudioFileChange(e)} />
               </label>
               {recording && <span className="inline-flex items-center gap-2 text-xs text-rose-300"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />Recording...</span>}
-              {transcribing && <span className="inline-flex items-center gap-2 text-xs text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />Transcribing{transcribeSeconds > 0 ? ` (${transcribeSeconds}s)` : "..."}</span>}
             </div>
+            {transcribing && (
+              <div className="mt-3 rounded-lg border border-violet-400/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-100">
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>
+                    {transcribePhase === "preparing"
+                      ? "Preparing audio..."
+                      : transcribeSeconds < 8
+                        ? "Uploading and starting transcription..."
+                        : transcribeSeconds < 25
+                          ? "Transcribing audio..."
+                          : transcribeSeconds < 60
+                            ? "Still transcribing... longer audio can take a bit."
+                            : "Still working... almost there."}
+                    {transcribeSeconds > 0 ? ` (${transcribeSeconds}s)` : ""}
+                  </span>
+                </div>
+              </div>
+            )}
             <p className="mt-3 text-[11px] text-slate-500">Record in your browser or upload an audio file. We transcribe it, then you can edit and save as a note.</p>
             {fileName && sourceType === "audio" && (
               <p className="mt-2 text-xs text-emerald-200">Transcribed from {fileName}. You can edit the text below before saving.</p>
