@@ -88,9 +88,15 @@ def extract_action_items(content: str) -> list[str]:
 
 
 def extract_keywords(content: str) -> list[str]:
+    """Pick a small set of useful keywords (frequency-based, not every unique word)."""
     tokens = re.findall(r"[a-zA-Z][a-zA-Z0-9'-]{2,}", content.lower())
-    unique = dict.fromkeys(token for token in tokens if token not in STOP_WORDS)
-    return list(unique)[:8]
+    counts: dict[str, int] = {}
+    for token in tokens:
+        if token in STOP_WORDS or token.isdigit():
+            continue
+        counts[token] = counts.get(token, 0) + 1
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], -len(item[0]), item[0]))
+    return [word for word, _ in ranked[:8]]
 
 
 def detect_category(content: str) -> str:
