@@ -75,8 +75,15 @@ def transcribe_audio(*, data: bytes, content_type: str | None, filename: str | N
             files={"file": (name, data, ct or "audio/webm")},
         )
         if response.status_code >= 400:
-            # don't leak provider details
-            raise TranscriptionError("Could not transcribe that audio. Please try again.")
+            detail = ""
+            try:
+                body = response.json()
+                detail = str((body.get("error") or {}).get("message") or body.get("message") or "")
+            except Exception:
+                detail = (response.text or "")[:200]
+            if detail:
+                raise TranscriptionError(f"Could not transcribe that audio: {detail}")
+            raise TranscriptionError(f"Could not transcribe that audio (status {response.status_code}).")
         return response.json()
 
     try:

@@ -125,13 +125,16 @@ export function NoteForm() {
     }
     setTranscribing(true);
     setError("");
+    setContent("");
+    setFileName(name);
+    setCharCount(null);
     try {
       const source =
         blob instanceof File ? blob : new File([blob], name, { type: blob.type || "audio/webm" });
       const result = await transcribeAudio(source);
-      setContent((prev) => (prev.trim() ? `${prev.trim()}\n\n${result.text}` : result.text));
+      setContent(result.text);
       setSourceType("audio");
-      setFileName(name);
+      setFileName(result.filename || name);
       setCharCount(result.text.length);
       if (!title.trim()) setTitle("Voice note");
     } catch (err) {
