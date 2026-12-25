@@ -112,29 +112,22 @@ def analyze_text(request: AnalyzeRequest) -> AnalyzeResponse:
 
     summary = None
     summary_model = "rules-sum"
-    wc = len(content.split())
 
-    # Long notes: extractive is currently more reliable than the small fine-tuned
-    # summarizer (see ml/artifacts/evaluation.json: ROUGE-L 0.31 vs 0.41 baseline).
-    # Short notes: prefer the fine-tuned summarizer (Track B) when available.
-    if wc > 120:
-        summary = build_summary(content)
-        summary_model = "extractive-sum"
-    else:
+    # Prefer pretrained Hugging Face summarizer for better general summaries.
+    summary = summarize_with_hf(content)
+    if summary:
+        summary_model = f"hf-sum:{settings.hf_summarization_model}"
+
+    # Fallback to local fine-tuned summarizer (Track B) if HF summarizer is unavailable.
+    if not summary:
         summary = summarize_with_finetuned(content)
         if summary:
             summary_model = "ft-sum:t5-small"
 
-    # Optional HF pretrained summarizer fallback/engine path.
-    if not summary and settings.analyzer_engine.lower() == "hf":
-        summary = summarize_with_hf(content)
-        if summary:
-            summary_model = f"hf-sum:{settings.hf_summarization_model}"
-
+    # Final fallback to deterministic extractive summary.
     if not summary:
         summary = build_summary(content)
-        if summary_model == "rules-sum":
-            summary_model = "extractive-sum"
+        summary_model = "extractive-sum"
 
     predicted_category, category_model = predict_category(content)
     category = predicted_category or detect_category(content)
