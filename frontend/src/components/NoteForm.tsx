@@ -3,7 +3,6 @@ import { FileText, FileUp, Loader2, Mic, Sparkles, Square, UploadCloud, X } from
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 
 import { createNote, extractAttachment, transcribeAudio } from "../api/client";
-import { trimVoiceActivity, warmUpVoiceTrim } from "../lib/speechTrim";
 import { createNoteInputSchema, type CreateNoteInput } from "../types";
 import { newRequestKey } from "../utils/requestKey";
 
@@ -48,7 +47,6 @@ export function NoteForm() {
   }, [transcribing]);
 
   useEffect(() => {
-    if (mode === "voice") warmUpVoiceTrim();
   }, [mode]);
 
   useEffect(() => {
@@ -130,18 +128,7 @@ export function NoteForm() {
     try {
       const source =
         blob instanceof File ? blob : new File([blob], name, { type: blob.type || "audio/webm" });
-      /*
-       * Cut the stretches where nobody is talking (music beds, long pauses)
-       * before uploading: Whisper invents text over non-speech audio, and a
-       * shorter file also uploads faster. Falls back to the original file.
-       */
-      const trim = await trimVoiceActivity(source);
-      console.debug(
-        trim.trimmed
-          ? `[voice] dropped ${Math.round(trim.removedRatio * 100)}% non-speech audio`
-          : `[voice] uploaded original (${trim.reason})`,
-      );
-      const result = await transcribeAudio(trim.file);
+      const result = await transcribeAudio(source);
       setContent((prev) => (prev.trim() ? `${prev.trim()}\n\n${result.text}` : result.text));
       setSourceType("audio");
       setFileName(name);
