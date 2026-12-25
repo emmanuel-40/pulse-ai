@@ -111,29 +111,23 @@ def _call_groq(payload: dict[str, Any]) -> dict[str, Any] | None:
 def analyze_note(payload: dict[str, Any], cache=None, user_id=None) -> dict[str, Any] | None:
     """Analyze a note using the model service first, then the Groq chat fallback.
 
-    The Groq fallback is guarded by the shared daily AI quota (Ask + Assistant
-    + note analysis). Returns None on any failure so the worker can fall back
-    to the rule-based analysis.
+    Returns None on any failure so the worker can fall back to the rule-based
+    analysis. Note creation/transcription are already quota-limited.
     """
-    # Primary: the model service (locally trained/pretrained summarizer).
-    if (settings.model_service_url or "").strip():
+    import os
+
+    service_url = (settings.model_service_url or "").strip()
+    is_local_service = any(h in service_url for h in ("localhost", "127.0.0.1", "0.0.0.0"))
+    is_production = os.getenv("APP_ENV", settings.app_env).lower() == "production"
+
+    # Primary: local/self-hosted model service (skip localhost default in production).
+    if service_url and not (is_production and is_local_service):
         result = _call_model_service(payload)
         if result is not None:
             return result
 
-    # Fallback: Groq chat, subject to the daily AI quota.
+    # Fallback: Groq chat (preferred in production when model service is not hosted).
     api_key = (settings.groq_api_key or "").strip()
     if not api_key:
         return None
-    if cache is not None and user_id is not None:
-        try:
-            enforce_usage_limit(
-                cache,
-                action="AI answers",
-                user_limit=settings.daily_ai_limit,
-                global_limit=settings.daily_ai_global_limit,
-                user_id=user_id,
-            )
-        except DailyLimitExceeded:
-            return None
     return _call_groq(payload)

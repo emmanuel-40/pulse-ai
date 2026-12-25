@@ -113,7 +113,8 @@ def test_model_service_error_falls_back_to_groq(monkeypatch) -> None:
     assert len(calls) == 2
 
 
-def test_groq_fallback_is_guarded_by_daily_quota(monkeypatch, cache, user) -> None:
+def test_groq_fallback_not_blocked_by_ai_answer_quota(monkeypatch, cache, user) -> None:
+    """Note analysis should not fall back to bad local summary just because AI-answer quota was reached."""
     _no_model_service(monkeypatch)
     monkeypatch.setattr(settings, "groq_api_key", "test-key")
     monkeypatch.setattr(settings, "daily_ai_limit", 1)
@@ -130,24 +131,24 @@ def test_groq_fallback_is_guarded_by_daily_quota(monkeypatch, cache, user) -> No
     second = analyze_note(PAYLOAD, cache=cache, user_id=user.id)
 
     assert first == ANALYSIS
-    assert second is None
-    assert len(calls) == 1
+    assert second == ANALYSIS
+    assert len(calls) == 2
 
 
-def test_quota_exceeded_skips_groq_call(monkeypatch, cache, user) -> None:
+def test_quota_check_does_not_block_groq_analysis_fallback(monkeypatch, cache, user) -> None:
     _no_model_service(monkeypatch)
     monkeypatch.setattr(settings, "groq_api_key", "test-key")
 
     def deny(*args, **kwargs):
         raise DailyLimitExceeded("AI answers", 15)
 
-    def boom(*args, **kwargs):
-        raise AssertionError("Groq must not be called past the daily limit")
+    def fake_post(url, **kwargs):
+        return FakeResponse({"choices": [{"message": {"content": ANALYSIS_CONTENT}}]})
 
     monkeypatch.setattr("app.services.model_client.enforce_usage_limit", deny)
-    monkeypatch.setattr("app.services.model_client.httpx.post", boom)
+    monkeypatch.setattr("app.services.model_client.httpx.post", fake_post)
 
-    assert analyze_note(PAYLOAD, cache=cache, user_id=user.id) is None
+    assert analyze_note(PAYLOAD, cache=cache, user_id=user.id) == ANALYSIS
 
 
 def test_invalid_groq_json_returns_none(monkeypatch) -> None:
