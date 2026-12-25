@@ -89,9 +89,10 @@ def summarize_with_finetuned(text: str) -> str | None:
 
 
 def summarize_with_hf(text: str) -> str | None:
-    summarizer = get_hf_summarizer()
-    if summarizer is None:
+    loaded = get_hf_summarizer()
+    if loaded is None:
         return None
+    tokenizer, model = loaded
 
     cleaned = _clean_text(text)
     if not cleaned:
@@ -103,23 +104,26 @@ def summarize_with_hf(text: str) -> str | None:
     if word_count < 25:
         return None
 
-    max_length = min(settings.hf_max_length, max(30, word_count // 2))
-    min_length = min(settings.hf_min_length, max(10, max_length - 10))
-    if min_length >= max_length:
-        min_length = max(5, max_length - 5)
+    max_new_tokens = min(settings.hf_max_length, max(30, word_count // 2))
+    min_length = min(settings.hf_min_length, max(10, max_new_tokens - 10))
+    if min_length >= max_new_tokens:
+        min_length = max(5, max_new_tokens - 5)
 
     try:
-        result = summarizer(
+        inp = tokenizer(
             cleaned,
-            min_length=min_length,
-            max_length=max_length,
-            do_sample=False,
+            return_tensors="pt",
             truncation=True,
+            max_length=1024,
         )
+        out = model.generate(
+            **inp,
+            max_new_tokens=max_new_tokens,
+            min_length=min_length,
+            do_sample=False,
+            num_beams=2,
+        )
+        summary = tokenizer.decode(out[0], skip_special_tokens=True).strip()
+        return summary or None
     except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None
-
-    if not result:
-        return None
-    summary = str(result[0].get("summary_text", "")).strip()
-    return summary or None
