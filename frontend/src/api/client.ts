@@ -242,7 +242,7 @@ export async function transcribeAudio(file: Blob): Promise<TranscribeResponse> {
   const formData = new FormData();
   const name = file instanceof File && file.name ? file.name : "voice-note.webm";
   formData.append("file", file, name);
-  const response = await request("/api/notes/transcribe", { method: "POST", body: formData, timeoutMs: 60000 });
+  const response = await request("/api/notes/transcribe", { method: "POST", body: formData, timeoutMs: 300000 });
   const job = await parseResponse(response, transcribeJobResponseSchema);
 
   const started = Date.now();
