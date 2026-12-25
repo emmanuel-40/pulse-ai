@@ -92,6 +92,33 @@ def _json_object(text: str) -> dict[str, Any] | None:
     return None
 
 
+def _strip_excerpt_labels(text: str) -> str:
+    """Remove internal excerpt-number references from model answers.
+
+    The prompt provides unlabeled note excerpts, but models may still invent
+    labels like "Excerpt 4". Those labels confuse users because they do not map
+    to the note list shown in the UI.
+    """
+    cleaned = text.replace("\u202f", " ")
+    cleaned = re.sub(r"\s*\((?:note\s+)?excerpt\s*\d+\)", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:note\s+)?excerpt\s*\d+\s*[:,-]?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:note\s+)?excerpt\s*\d+\b", "the note", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r"\b(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+note\s+excerpt\b",
+        "one of your notes",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(
+        r"\bnote\s+excerpt\b",
+        "note",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned
+
+
 def generate_grounded_answer(
     *,
     question: str,
@@ -109,16 +136,17 @@ def generate_grounded_answer(
         return None
 
     context = "\n\n".join(
-        f"[Excerpt {i+1} from a saved note]\n{block}" for i, block in enumerate(context_blocks)
+        f"[Note excerpt]\n{block}" for i, block in enumerate(context_blocks)
     )
     system = (
         "You are PulseAI, a helpful assistant. Answer ONLY using the provided note context. "
         "The context is excerpts from the user's saved notes; multiple excerpts may come from the same note. "
         "Do not confuse excerpts with separate notes, and do not guess how many notes exist unless the context makes it clear. "
+        "Do not compare notes by length, size, or which one is longest/shortest unless the user gave you that information directly. "
         "Excerpts carry no dates or ordering, so never call one the most recent, latest, or first note. "
         "When the context is ordered (newest first), keep that order in your answer. "
-        "When you cite an excerpt, use its number and quote the note's exact wording; do not add details it does not state (for example am/pm, dates, or names). "
-        "If the context is insufficient, say you don't have enough information in the notes. "
+        "Do not mention excerpt numbers, positions, or internal labels like 'the second note excerpt'. Answer in plain language and quote the note's exact wording when helpful; do not add details it does not state (for example am/pm, dates, or names). "
+        "If the context is insufficient, say you don't have enough information in your notes to answer that. "
         "Use recent conversation only to understand follow-up questions, never as a source of facts. "
         "You can only read notes. You cannot delete, edit, create, or save anything, so never claim you did; "
         "if asked to change data, say you can only read and point to the capture form or library. "
@@ -139,6 +167,7 @@ def generate_grounded_answer(
     answer = next(iter(_contents(data)), "")
     if not answer:
         return None
+    answer = _strip_excerpt_labels(answer)
     model = str((data or {}).get("model") or settings.groq_model)
     return LLMResult(answer=answer, model=model, provider="groq")
 

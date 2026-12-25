@@ -1,5 +1,5 @@
 ﻿import { ArrowRight, LogOut, Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ApiStatus } from "./components/ApiStatus";
 import { AskNotesPanel } from "./components/AskNotesPanel";
@@ -155,11 +155,18 @@ function Dashboard({ onLogout, email }: { onLogout: () => void; email: string })
 
 function Landing() {
   const [showAuth, setShowAuth] = useState(false);
+  const authRef = useRef<HTMLDivElement>(null);
+  const openAuth = () => {
+    setShowAuth(true);
+    requestAnimationFrame(() => {
+      authRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16">
       <nav className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-white"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/20 text-violet-300"><Wand2 className="h-5 w-5" /></div><span className="text-lg font-semibold">PulseAI</span></div>
-        <button onClick={() => setShowAuth(true)} className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10">Sign in</button>
+        <button onClick={openAuth} className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10">Sign in</button>
       </nav>
       <div className="mt-16 grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
         <div>
@@ -167,7 +174,7 @@ function Landing() {
           <h1 className="mt-5 text-4xl font-semibold tracking-tight text-white sm:text-6xl">Your notes, <span className="text-violet-300">actually useful</span>.</h1>
           <p className="mt-5 max-w-xl text-lg leading-8 text-slate-300">PulseAI turns messy thoughts, meeting notes, and files into clear summaries, action items, and answers grounded in what you saved.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <button onClick={() => setShowAuth(true)} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-400">Get started free <ArrowRight className="h-4 w-4" /></button>
+            <button onClick={openAuth} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-400">Get started free <ArrowRight className="h-4 w-4" /></button>
             <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300"><ShieldCheck className="h-4 w-4 text-emerald-400" />Private per account</div>
           </div>
           <div className="mt-10 grid gap-3 sm:grid-cols-3 text-sm">
@@ -177,7 +184,7 @@ function Landing() {
           </div>
           <p className="mt-6 inline-flex items-center gap-2 text-sm text-slate-400"><Mic className="h-4 w-4 text-violet-300" />Record a voice note and save it as text.</p>
         </div>
-        <div>
+        <div ref={authRef} className="scroll-mt-6">
           {showAuth ? <AuthCard /> : (
             <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-6 shadow-2xl shadow-black/20">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">What it feels like</p>
@@ -185,7 +192,7 @@ function Landing() {
                 <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-4"><p className="text-xs text-slate-500">You save</p><p className="mt-1 text-sm text-slate-200">“Meeting with team. Need to deploy backend Friday and confirm Redis cache.”</p></div>
                 <div className="rounded-2xl border border-violet-400/20 bg-violet-500/10 p-4"><p className="text-xs text-violet-200">PulseAI returns</p><p className="mt-1 text-sm text-slate-100">Summary + action items + keywords, ready to act on.</p><p className="mt-2 text-xs text-slate-300">Action: Deploy backend Friday · Confirm Redis cache</p></div>
               </div>
-              <button onClick={() => setShowAuth(true)} className="mt-5 w-full rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15">Create your account</button>
+              <button onClick={openAuth} className="mt-5 w-full rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15">Create your account</button>
             </div>
           )}
         </div>

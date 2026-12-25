@@ -169,8 +169,10 @@ export async function trimVoiceActivity(file: File): Promise<TrimResult> {
     if (removedRatio > MAX_REMOVED_RATIO) return keep("suspicious");
 
     const mp3 = new Blob([answer.mp3], { type: "audio/mpeg" });
-    // Only worth re-encoding if we removed a meaningful chunk, or if the
-    // result is genuinely smaller than what the browser recorded.
+    /*
+     * Only worth re-encoding if we removed a meaningful chunk, or if the
+     * result is genuinely smaller than what the browser recorded.
+     */
     if (mp3.size >= file.size && removedRatio < PREFER_TRIMMED_RATIO) return keep("not-smaller");
 
     return {

@@ -39,8 +39,12 @@ export type Note = z.infer<typeof noteSchema>;
 export const notesSchema = z.array(noteSchema);
 
 export const createNoteInputSchema = z.object({
-  title: z.string().trim().max(200).nullable(),
-  content: z.string().trim().min(1).max(20000),
+  title: z.string().trim().max(200, "Title is too long. Please use 200 characters or less.").nullable(),
+  content: z
+    .string()
+    .trim()
+    .min(1, "Please write a note before saving.")
+    .max(20000, "This note is too long. Please shorten it."),
   source_type: z.enum(["text", "audio", "file"]),
 });
 export type CreateNoteInput = z.infer<typeof createNoteInputSchema>;

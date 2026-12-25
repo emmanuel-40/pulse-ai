@@ -48,6 +48,14 @@ def _retry_at(attempts: int) -> datetime:
 
 
 def publish_pending(db: Session, broker: Broker, limit: int = 50) -> int:
+    """Publish pending outbox events, claiming each row for this worker only.
+
+    Without SKIP LOCKED, two workers (the standalone one and the free-tier
+    in-process poller) select the same pending events and both publish them.
+    Locked rows are skipped until the other worker commits, so each event is
+    claimed by exactly one publisher. The clause is a no-op on SQLite and
+    honoured by PostgreSQL.
+    """
     now = datetime.now(timezone.utc)
     events = db.scalars(
         select(OutboxEvent)
@@ -57,6 +65,7 @@ def publish_pending(db: Session, broker: Broker, limit: int = 50) -> int:
         )
         .order_by(OutboxEvent.created_at)
         .limit(limit)
+        .with_for_update(skip_locked=True)
     ).all()
 
     published = 0

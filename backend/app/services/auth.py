@@ -9,7 +9,7 @@ import secrets
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -18,6 +18,13 @@ from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
 ALGORITHM = settings.jwt_algorithm
+
+# Reuse within this many seconds of a rotation counts as a lost race, not theft.
+REFRESH_ROTATION_GRACE_SECONDS = 10.0
+
+
+class RefreshTokenRace(Exception):
+    """A concurrent request rotated this same refresh token moments ago."""
 
 
 def _xor_bytes(data: bytes, key: bytes) -> bytes:
@@ -169,16 +176,41 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def _reject_reuse(db: Session, row: RefreshToken, now: datetime) -> None:
+    """Decide what reusing an already-rotated token means. Always raises.
+
+    Two tabs (or two in-flight XHRs) can legitimately refresh with the same
+    cookie at the same instant. The loser of that race gets a 401, but only
+    when the rotation is moments old do we call it benign: revoking the family
+    there would log the winner out too, since its response already installed
+    the replacement cookie. Replay long after the rotation is treated as
+    theft, as before.
+    """
+    if row.replaced_by_hash is None:
+        # Revoked without a successor (logout, password reset): just invalid.
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    rotated_at = _aware(row.revoked_at) if row.revoked_at is not None else now
+    if (now - rotated_at).total_seconds() <= REFRESH_ROTATION_GRACE_SECONDS:
+        # Benign race: the winner's response already set the new cookie.
+        raise RefreshTokenRace()
+    # Reuse long after rotation suggests theft: kill the whole family.
+    revoke_all_refresh_tokens(db, user_id=row.user_id)
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+
 def rotate_refresh_token(db: Session, *, raw_token: str) -> tuple[User, str]:
+    """Exchange a live refresh token for a new one, exactly once.
+
+    The rotation is claimed with a conditional UPDATE: the WHERE clause only
+    matches while the token is still live, so exactly one concurrent caller
+    can win and a token can never be exchanged for two sessions.
+    """
     row = _get_refresh_row(db, raw_token)
     now = datetime.now(timezone.utc)
     if row is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     if row.revoked_at is not None:
-        # Reuse of an already-rotated token suggests theft: revoke the whole session family.
-        if row.replaced_by_hash is not None:
-            revoke_all_refresh_tokens(db, user_id=row.user_id)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        _reject_reuse(db, row, now)
     if _aware(row.expires_at) <= now:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     user = db.scalar(select(User).where(User.id == row.user_id))
@@ -186,9 +218,22 @@ def rotate_refresh_token(db: Session, *, raw_token: str) -> tuple[User, str]:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
 
     new_raw = secrets.token_urlsafe(48)
-    row.revoked_at = now
-    row.replaced_by_hash = _refresh_hash(new_raw)
-    row.last_used_at = now
+    claimed = db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == row.id, RefreshToken.revoked_at.is_(None))
+        .values(
+            revoked_at=now,
+            replaced_by_hash=_refresh_hash(new_raw),
+            last_used_at=now,
+        )
+    ).rowcount
+    if claimed != 1:
+        db.rollback()
+        current = db.scalar(select(RefreshToken).where(RefreshToken.id == row.id))
+        if current is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        _reject_reuse(db, current, now)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")  # pragma: no cover
     db.add(
         RefreshToken(
             user_id=user.id,

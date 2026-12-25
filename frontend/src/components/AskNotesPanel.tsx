@@ -1,10 +1,8 @@
-﻿import { useMutation, useQuery } from "@tanstack/react-query";
-import { Bot, Loader2, RefreshCw, Search, Sparkles } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { askNotes, getReindexJob, reindexNotes, runAgent } from "../api/client";
-
-type Mode = "notes" | "agent";
 
 type AnswerResult = {
   answer: string;
@@ -20,23 +18,17 @@ function friendlyAgentSource(source: string): string {
   return source;
 }
 
-const modeInfo: Record<Mode, { label: string; hint: string; placeholder: string; Icon: typeof Search }> = {
-  notes: {
-    label: "Find in notes",
-    hint: "Looks through what you wrote and pulls the closest passages.",
-    placeholder: "e.g. What action items came up in my meetings?",
-    Icon: Search,
-  },
-  agent: {
-    label: "Assistant",
-    hint: "Understands requests like ‘show my recent notes’, then looks in the right place.",
-    placeholder: "e.g. Show my recent notes and their action items",
-    Icon: Bot,
-  },
-};
+function isRecentIntent(question: string): boolean {
+  const q = question.trim().toLowerCase();
+  if (!q) return false;
+  if (/\b(recent|latest|newest)\s+(?:\d+\s+|one\s+|two\s+|three\s+|four\s+|five\s+|few\s+|couple\s+)?notes?\b/.test(q)) return true;
+  if (/\b(last)\s+(?:\d+|one|two|three|four|five|few|couple)\s+notes?\b/.test(q)) return true;
+  if (/^(show|list)\s+(me\s+)?(my\s+)?(recent\s+|latest\s+|newest\s+)?notes?\b/.test(q)) return true;
+  if (/\b(show|list|what)\b.*\b(my\s+)?(notes|everything i saved|what i('ve| have) saved)\b/.test(q) && /\b(all|recent|latest|saved|everything)\b/.test(q)) return true;
+  return false;
+}
 
 export function AskNotesPanel() {
-  const [mode, setMode] = useState<Mode>("notes");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [sources, setSources] = useState<string[]>([]);
@@ -44,12 +36,12 @@ export function AskNotesPanel() {
   const [jobId, setJobId] = useState<string | null>(null);
 
   const answerMutation = useMutation({
-    mutationFn: async (input: { mode: Mode; question: string }): Promise<AnswerResult> => {
-      if (input.mode === "agent") {
-        const data = await runAgent(input.question);
+    mutationFn: async (input: string): Promise<AnswerResult> => {
+      if (isRecentIntent(input)) {
+        const data = await runAgent(input);
         return { answer: data.answer, sources: data.sources.map(friendlyAgentSource) };
       }
-      const data = await askNotes(input.question);
+      const data = await askNotes(input);
       return { answer: data.answer, sources: data.sources.map((source) => source.content) };
     },
     onSuccess: (data) => {
@@ -90,7 +82,7 @@ export function AskNotesPanel() {
     event.preventDefault();
     const value = question.trim();
     if (!value) return;
-    answerMutation.mutate({ mode, question: value });
+    answerMutation.mutate(value);
   };
 
   const error =
@@ -98,8 +90,6 @@ export function AskNotesPanel() {
     (reindexMutation.error instanceof Error && reindexMutation.error.message) ||
     (jobQuery.error instanceof Error && jobQuery.error.message) ||
     null;
-
-  const info = modeInfo[mode];
 
   return (
     <section className="panel">
@@ -125,35 +115,14 @@ export function AskNotesPanel() {
         </button>
       </div>
 
-      <div className="mt-5 flex gap-1 rounded-xl border border-white/[0.06] bg-black/20 p-1">
-        {(Object.keys(modeInfo) as Mode[]).map((key) => {
-          const item = modeInfo[key];
-          const Icon = item.Icon;
-          return (
-            <button
-              key={key}
-              className={`tab ${mode === key ? "tab-active" : ""}`}
-              type="button"
-              onClick={() => {
-                setMode(key);
-                setAnswer(null);
-                setSources([]);
-              }}
-            >
-              <span className="inline-flex items-center justify-center gap-1.5">
-                <Icon className="h-3.5 w-3.5" /> {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <p className="mt-4 text-[11px] leading-5 text-slate-500">
+        Ask a question, or ask to see your recent notes.
+      </p>
 
-      <p className="mt-2.5 text-[11px] leading-5 text-slate-500">{info.hint}</p>
-
-      <form className="mt-4 flex flex-col gap-3" onSubmit={onAsk}>
+      <form className="mt-3 flex flex-col gap-3" onSubmit={onAsk}>
         <textarea
           className="field min-h-[92px] resize-y"
-          placeholder={info.placeholder}
+          placeholder="e.g. What action items came up in my meetings?"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           maxLength={1000}
@@ -184,12 +153,12 @@ export function AskNotesPanel() {
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-200">{answer}</p>
           {sources.length > 0 && (
             <div className="mt-4 border-t border-white/[0.07] pt-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">From your notes</p>
-              <ul className="mt-2 flex flex-col gap-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Sources</p>
+              <ul className="mt-2 flex flex-col gap-2">
                 {sources.slice(0, 3).map((source, index) => (
-                  <li key={`${index}-${source.slice(0, 24)}`} className="text-xs leading-5 text-slate-400">
-                    <span className="mr-1.5 text-violet-300/70">{mode === "notes" ? `${index + 1}.` : "•"}</span>
-                    {source.length > 180 ? `${source.slice(0, 177)}…` : source}
+                  <li key={`${index}-${source.slice(0, 24)}`} className="flex gap-2 text-xs leading-5 text-slate-400">
+                    <span className="mt-0.5 text-violet-300/70">•</span>
+                    <span>{source.length > 160 ? `${source.slice(0, 157)}…` : source}</span>
                   </li>
                 ))}
               </ul>

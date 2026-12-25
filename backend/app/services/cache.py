@@ -1,6 +1,8 @@
 ﻿from __future__ import annotations
 
 import json
+import time
+from datetime import datetime, timezone
 from typing import Protocol
 from uuid import UUID
 
@@ -125,13 +127,28 @@ class RedisCache:
 
 
 _cache: Cache | None = None
+_cache_is_fallback = False
+_cache_probed_at = 0.0
+# How long to stay on the in-process fallback before probing Redis again.
+_FALLBACK_RETRY_SECONDS = 30.0
 
 
 def get_cache() -> Cache:
-    global _cache
-    if _cache is not None:
+    """Return the shared cache, re-probing Redis after an outage.
+
+    A Redis outage that ends must not leave this process on a private cache for
+    its whole lifetime: invalidations and quota counters would otherwise stop
+    propagating to the rest of the deployment for as long as it runs.
+    """
+    global _cache, _cache_is_fallback, _cache_probed_at
+
+    now = time.monotonic()
+    if _cache is not None and not (
+        _cache_is_fallback and now - _cache_probed_at >= _FALLBACK_RETRY_SECONDS
+    ):
         return _cache
 
+    _cache_probed_at = now
     try:
         # 2s tolerates hosted Redis (Upstash over TLS) while still failing fast
         # when Redis is simply absent in local dev.
@@ -143,8 +160,13 @@ def get_cache() -> Cache:
         )
         client.ping()
         _cache = RedisCache(client)
+        _cache_is_fallback = False
     except Exception:
-        _cache = InMemoryCache()
+        # Keep the existing fallback instance (its counters stay valid) instead
+        # of starting over on every retry.
+        if _cache is None or not _cache_is_fallback:
+            _cache = InMemoryCache()
+        _cache_is_fallback = True
 
     return _cache
 
@@ -157,8 +179,14 @@ def list_cache_key(owner_id: UUID, version: int, limit: int, offset: int) -> str
     return f"notes:list:{_owner_part(owner_id)}:v{version}:limit={limit}:offset={offset}"
 
 
-def item_cache_key(owner_id: UUID, note_id: UUID) -> str:
-    return f"notes:item:{_owner_part(owner_id)}:{note_id}"
+def item_cache_key(owner_id: UUID, note_id: UUID, version: int) -> str:
+    """Item entries carry the owner's list version at the time of the read.
+
+    Every note mutation bumps that version, so a response assembled from a
+    pre-mutation read and written *after* the invalidation lands under an old
+    version that no future reader will ask for again.
+    """
+    return f"notes:item:{_owner_part(owner_id)}:{note_id}:v{version}"
 
 
 def get_list_version(cache: Cache, owner_id: UUID) -> int:
@@ -172,12 +200,19 @@ def get_list_version(cache: Cache, owner_id: UUID) -> int:
 
 
 def bump_list_version(cache: Cache, owner_id: UUID) -> int:
+    """Invalidate every cached list (and item) entry for one owner.
+
+    When Redis is unreachable there is no atomic increment to fall back on, so
+    the version is derived from the clock instead of a read-modify-write:
+    two concurrent bumps would otherwise compute the same value and one
+    invalidation would be lost.
+    """
     key = f"{LIST_VERSION_KEY}:{owner_id}"
     try:
         return int(cache.incr(key))
     except Exception:
-        current = get_list_version(cache, owner_id)
-        new_value = current + 1
+        # No atomic increment available (Redis unreachable).
+        new_value = int(datetime.now(timezone.utc).timestamp() * 1000)
         safe_set(cache, key, str(new_value), 60 * 60 * 24 * 7)
         return new_value
 
@@ -218,9 +253,17 @@ def safe_delete(cache: Cache | None, key: str) -> None:
 
 
 def safe_invalidate(cache: Cache | None, *, note_id: UUID | None = None, owner_id: UUID | None = None) -> None:
+    """Drop every cached entry a note change could make stale.
+
+    The version readers are using is captured *before* the bump: the bump
+    orphans every entry written under the old version (including item entries
+    written by a request that read the DB before this change), and the delete
+    reclaims this note's entry without waiting for the TTL.
+    """
     if cache is None:
         return
     if owner_id is not None:
+        stale_version = get_list_version(cache, owner_id)
         bump_list_version(cache, owner_id)
-    if note_id is not None and owner_id is not None:
-        safe_delete(cache, item_cache_key(owner_id, note_id))
+        if note_id is not None:
+            safe_delete(cache, item_cache_key(owner_id, note_id, stale_version))

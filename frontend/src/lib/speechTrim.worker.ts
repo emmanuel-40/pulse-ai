@@ -1,9 +1,11 @@
-// Voice-activity trimming runs here so the tab stays responsive: Silero VAD
-// blocks the thread it runs on for a couple of seconds per minute of audio,
-// which would freeze the "Transcribing…" spinner if it ran on the main thread.
-//
-// The main thread decodes the recording (OfflineAudioContext does not exist
-// in workers), hands the samples over, and this worker does the rest.
+/*
+ * Voice-activity trimming runs here so the tab stays responsive: Silero VAD
+ * blocks the thread it runs on for a couple of seconds per minute of audio,
+ * which would freeze the "Transcribing…" spinner if it ran on the main thread.
+ *
+ * The main thread decodes the recording (OfflineAudioContext does not exist
+ * in workers), hands the samples over, and this worker does the rest.
+ */
 import { NonRealTimeVAD } from "@ricky0123/vad-web";
 import modelUrl from "@ricky0123/vad-web/dist/silero_vad_legacy.onnx?url";
 import ortLoaderUrl from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
@@ -27,22 +29,28 @@ const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
 };
 
-// Start loading the model as soon as the worker is created (it is created
-// when the note form switches to voice mode, i.e. well before recording ends).
+/*
+ * Start loading the model as soon as the worker is created (it is created
+ * when the note form switches to voice mode, i.e. well before recording ends).
+ */
 const vadReady: Promise<NonRealTimeVAD> = NonRealTimeVAD.new({
   modelURL: modelUrl,
-  // Silero's recommended thresholds: 0.5 keeps beats and music out, while
-  // 1.4s of redemption plus 800ms of pre-speech padding keeps the first and
-  // last syllable of every real sentence.
+  /*
+   * Silero's recommended thresholds: 0.5 keeps beats and music out, while
+   * 1.4s of redemption plus 800ms of pre-speech padding keeps the first and
+   * last syllable of every real sentence.
+   */
   positiveSpeechThreshold: 0.5,
   negativeSpeechThreshold: 0.35,
   redemptionMs: 1400,
   preSpeechPadMs: 800,
   minSpeechMs: 400,
   ortConfig: (ort) => {
-    // The runtime cannot locate its own .mjs/.wasm files on its own, so point
-    // it at the copies Vite emitted. Single threaded: the VAD model is ~300k
-    // parameters and this needs no cross-origin isolation.
+    /*
+     * The runtime cannot locate its own .mjs/.wasm files on its own, so point
+     * it at the copies Vite emitted. Single threaded: the VAD model is ~300k
+     * parameters and this needs no cross-origin isolation.
+     */
     ort.env.wasm.wasmPaths = { mjs: ortLoaderUrl, wasm: ortWasmUrl };
     ort.env.wasm.numThreads = 1;
   },

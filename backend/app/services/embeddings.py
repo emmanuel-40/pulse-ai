@@ -3,6 +3,7 @@
 import hashlib
 import math
 import re
+import threading
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -65,12 +66,20 @@ class SentenceTransformerEmbedder:
         self.model_name = model_name
         self.dimensions = dimensions
         self._model = None
+        self._load_lock = threading.Lock()
 
     def _load(self):
-        if self._model is None:
-            from sentence_transformers import SentenceTransformer  # type: ignore
+        """Load the model once; a second copy would double the memory use.
 
-            self._model = SentenceTransformer(self.model_name)
+        Double-checked locking: the first thread through builds it, everyone
+        else waits on the lock and then re-checks.
+        """
+        if self._model is None:
+            with self._load_lock:
+                if self._model is None:
+                    from sentence_transformers import SentenceTransformer  # type: ignore
+
+                    self._model = SentenceTransformer(self.model_name)
         return self._model
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:

@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypedDict
 from uuid import UUID
@@ -166,6 +167,10 @@ def _memory_key(owner_id: UUID) -> str:
     return f"agent:memory:{owner_id}"
 
 
+# Serialises the read-modify-write in _save_memory.
+_memory_lock = threading.Lock()
+
+
 def _load_history(cache: Cache | None, owner_id: UUID) -> list[dict[str, str]]:
     if cache is None or not settings.agent_memory_enabled:
         return []
@@ -191,21 +196,28 @@ def _save_memory(
     request: str,
     answer: str,
 ) -> None:
+    """Append the latest exchange to the cached conversation history.
+
+    The read-modify-write runs under `_memory_lock`: two concurrent answers
+    would otherwise each read the same history and the second write would drop
+    the first one's turns.
+    """
     if cache is None or not settings.agent_memory_enabled:
         return
     try:
         import json
 
-        history = _load_history(cache, owner_id)
-        history.extend([
-            {"role": "user", "content": request[:500]},
-            {"role": "assistant", "content": answer[:500]},
-        ])
-        cache.set(
-            _memory_key(owner_id),
-            json.dumps(history[-6:]),
-            settings.agent_memory_ttl_seconds,
-        )
+        with _memory_lock:
+            history = _load_history(cache, owner_id)
+            history.extend([
+                {"role": "user", "content": request[:500]},
+                {"role": "assistant", "content": answer[:500]},
+            ])
+            cache.set(
+                _memory_key(owner_id),
+                json.dumps(history[-6:]),
+                settings.agent_memory_ttl_seconds,
+            )
     except Exception:  # memory is optional
         pass
 

@@ -1,9 +1,9 @@
-﻿import hashlib
+import hashlib
 import json
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -97,6 +97,10 @@ def list_notes(
         .offset(offset)
     )
     return list(db.scalars(stmt).all())
+
+
+def count_notes(db: Session, *, owner_id: UUID) -> int:
+    return int(db.scalar(select(func.count()).select_from(Note).where(Note.owner_id == owner_id)) or 0)
 
 
 def get_note(db: Session, note_id: UUID, *, owner_id: UUID) -> Note:

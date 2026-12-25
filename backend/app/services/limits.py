@@ -1,8 +1,17 @@
 ﻿from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID
+
+from app.services.cache import InMemoryCache
+
+logger = logging.getLogger(__name__)
+
+# Used when the shared cache is unreachable (see _incr).
+_local_backstop = InMemoryCache()
+_warned_backstop = False
 
 
 class DailyLimitExceeded(Exception):
@@ -36,9 +45,34 @@ def _usage_key(*, action: str, user_id: UUID | None = None, identity: str | None
 
 
 def _incr(cache, key: str) -> int:
-    count = cache.incr_with_ttl(key, _seconds_until_utc_midnight())
-    # incr_with_ttl is implemented by both InMemoryCache and RedisCache.
-    return int(count)
+    """Increment a usage counter, falling back to an in-process one.
+
+    While the shared cache is unreachable, limits keep being enforced at
+    process granularity instead of failing open (which would mean unlimited
+    AI/transcribe usage for as long as Redis is down). `incr_with_ttl` is
+    atomic in both implementations - Redis INCR in a transaction, a lock in
+    memory - so concurrent requests can never both read the same count.
+    """
+    global _warned_backstop
+    try:
+        return int(cache.incr_with_ttl(key, _seconds_until_utc_midnight()))
+    except Exception:
+        if not _warned_backstop:
+            _warned_backstop = True
+            logger.warning(
+                "usage cache unavailable; enforcing limits with in-process counters",
+                exc_info=True,
+            )
+        return int(_local_backstop.incr_with_ttl(key, _seconds_until_utc_midnight()))
+
+
+def _peek(cache, key: str) -> int:
+    """Read a counter without moving it (0 when it cannot be read)."""
+    try:
+        raw = cache.get(key)
+        return int(raw) if raw is not None else 0
+    except Exception:
+        return 0
 
 
 def enforce_daily_limit(
@@ -55,13 +89,12 @@ def enforce_daily_limit(
     try:
         key = _usage_key(action=action, user_id=user_id, identity=identity, scope=scope)
         count = _incr(cache, key)
-        if count > limit:
-            raise DailyLimitExceeded(action, limit, scope=scope)
-    except DailyLimitExceeded:
-        raise
     except Exception:
-        # Cache/Redis issues should not take the API down.
+        # Caller mistake (no identity for a user scope); cache errors never
+        # reach here because _incr handles them.
         return
+    if count > limit:
+        raise DailyLimitExceeded(action, limit, scope=scope)
 
 
 def enforce_usage_limit(
@@ -73,10 +106,20 @@ def enforce_usage_limit(
     user_id: UUID | None = None,
     identity: str | None = None,
 ) -> None:
-    """Enforce global then per-user/identity limits for a shared resource."""
+    """Enforce global then per-user/identity limits for a shared resource.
+
+    Callers who are already at their own limit are refused BEFORE the shared
+    counter moves: otherwise a retry loop over its personal limit would
+    silently burn the whole demo's daily budget while being rejected.
+    """
+    scoped = (user_id is not None or identity is not None) and user_limit > 0
+    if scoped:
+        user_key = _usage_key(action=action, user_id=user_id, identity=identity, scope="user")
+        if _peek(cache, user_key) >= user_limit:
+            raise DailyLimitExceeded(action, user_limit, scope="user")
     if global_limit > 0:
         enforce_daily_limit(cache, action=action, limit=global_limit, scope="global")
-    if (user_id is not None or identity is not None) and user_limit > 0:
+    if scoped:
         enforce_daily_limit(
             cache,
             action=action,

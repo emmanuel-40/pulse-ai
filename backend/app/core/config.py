@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     auth_refresh_window_seconds: int = 900
     # Broad per-IP throttle across every /api endpoint to stop rapid button-mashing
     # or accidental retry storms from overwhelming the free-tier process.
-    general_rate_limit: int = 30
+    general_rate_limit: int = 120
     general_rate_window_seconds: int = 60
     # Set true only behind a trusted reverse proxy that appends the real client IP.
     trust_proxy_headers: bool = False

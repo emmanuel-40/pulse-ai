@@ -1,4 +1,9 @@
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import update
+
 from app.core.config import settings
+from app.models.refresh_token import RefreshToken
 
 
 def _register(client, email="a@example.com", password="password123"):
@@ -95,7 +100,7 @@ def test_forgot_and_reset_password_code_flow(client, monkeypatch):
     assert new.status_code == 200
 
 
-def test_refresh_reuse_revokes_session_family(client, monkeypatch):
+def test_refresh_reuse_revokes_session_family(client, db_session, monkeypatch):
     codes = {}
     monkeypatch.setattr("app.api.auth.send_verification_code", lambda e, c: codes.setdefault(e, c))
     _register(client, email="reuse@example.com")
@@ -108,7 +113,8 @@ def test_refresh_reuse_revokes_session_family(client, monkeypatch):
     new_refresh = rotated.cookies.get("pulseai_refresh")
     assert new_refresh and new_refresh != old_refresh
 
-    # Replaying a rotated token signals theft: revoke all tokens in this session family.
+    # A replay moments after the rotation is a second tab losing the race, not
+    # theft: the loser is rejected, but the family stays alive for the winner.
     client.cookies.clear()
     client.cookies.set("pulseai_refresh", old_refresh)
     replay = client.post("/api/auth/refresh")
@@ -116,8 +122,26 @@ def test_refresh_reuse_revokes_session_family(client, monkeypatch):
 
     client.cookies.clear()
     client.cookies.set("pulseai_refresh", new_refresh)
-    denied = client.post("/api/auth/refresh")
-    assert denied.status_code == 401
+    winner = client.post("/api/auth/refresh")
+    assert winner.status_code == 200
+    live_refresh = winner.cookies.get("pulseai_refresh")
+    assert live_refresh and live_refresh != new_refresh
+
+    # Replaying long after the rotation signals theft: revoke the whole family.
+    db_session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.revoked_at.is_not(None))
+        .values(revoked_at=datetime.now(timezone.utc) - timedelta(seconds=60))
+    )
+    db_session.commit()
+
+    client.cookies.clear()
+    client.cookies.set("pulseai_refresh", old_refresh)
+    assert client.post("/api/auth/refresh").status_code == 401
+
+    client.cookies.clear()
+    client.cookies.set("pulseai_refresh", live_refresh)
+    assert client.post("/api/auth/refresh").status_code == 401
 
 
 def test_password_reset_revokes_refresh_sessions(client, monkeypatch):

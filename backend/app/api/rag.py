@@ -1,4 +1,5 @@
-﻿from uuid import UUID
+﻿import re
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -21,6 +22,7 @@ from app.services.cache import Cache, get_cache
 from app.services.limits import DailyLimitExceeded, enforce_usage_limit, raise_limit_http
 from app.services.rag import answer_question, search_note_chunks
 from app.services.rag_jobs import enqueue_reindex, get_reindex_job
+from app.services.notes import count_notes
 
 router = APIRouter(prefix="/api/rag", tags=["rag"])
 
@@ -57,6 +59,14 @@ def search_rag_endpoint(
     )
 
 
+def _is_count_question(question: str) -> bool:
+    q = question.strip().lower()
+    return bool(
+        re.search(r"\b(how many|number of|count)\b.*\bnotes?\b", q)
+        or re.search(r"\bnotes?\b.*\b(count|how many)\b", q)
+    )
+
+
 @router.post("/ask", response_model=RagAskResponse)
 def ask_rag_endpoint(
     payload: RagAskRequest,
@@ -64,6 +74,18 @@ def ask_rag_endpoint(
     cache: Cache = Depends(get_cache),
     current_user: User = Depends(get_current_user),
 ) -> RagAskResponse:
+    question = payload.question.strip()
+    if _is_count_question(question):
+        total = count_notes(db, owner_id=current_user.id)
+        label = "note" if total == 1 else "notes"
+        return RagAskResponse(
+            question=question,
+            answer=f"You have {total} {label}.",
+            provider="notes-count",
+            model=None,
+            sources=[],
+        )
+
     try:
         enforce_usage_limit(
             cache,
@@ -75,9 +97,9 @@ def ask_rag_endpoint(
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)
 
-    result = answer_question(db, payload.question, owner_id=current_user.id, limit=payload.limit)
+    result = answer_question(db, question, owner_id=current_user.id, limit=payload.limit)
     return RagAskResponse(
-        question=payload.question.strip(),
+        question=question,
         answer=result.answer,
         provider=result.provider,
         model=result.model,

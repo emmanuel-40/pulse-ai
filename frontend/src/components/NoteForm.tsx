@@ -118,9 +118,11 @@ export function NoteForm() {
     try {
       const source =
         blob instanceof File ? blob : new File([blob], name, { type: blob.type || "audio/webm" });
-      // Cut the stretches where nobody is talking (music beds, long pauses)
-      // before uploading: Whisper invents text over non-speech audio, and a
-      // shorter file also uploads faster. Falls back to the original file.
+      /*
+       * Cut the stretches where nobody is talking (music beds, long pauses)
+       * before uploading: Whisper invents text over non-speech audio, and a
+       * shorter file also uploads faster. Falls back to the original file.
+       */
       const trim = await trimVoiceActivity(source);
       console.debug(
         trim.trimmed
@@ -198,7 +200,17 @@ export function NoteForm() {
     });
 
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Invalid note");
+      const issue = parsed.error.issues[0];
+      const field = issue?.path?.[0];
+      if (field === "content") {
+        setError("Please write a note before saving.");
+        return;
+      }
+      if (field === "title") {
+        setError("The title is too long. Please use a shorter title.");
+        return;
+      }
+      setError("Please check your note and try again.");
       return;
     }
 

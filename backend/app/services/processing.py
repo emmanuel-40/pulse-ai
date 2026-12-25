@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -290,13 +290,25 @@ def recover_stuck_notes(
     db: Session,
     cache: Cache | None = None,
     *,
-    stale_after_seconds: int = 120,
+    stale_after_seconds: int = 900,
 ) -> int:
     """Requeue notes left in `processing` after a crash or failed status update.
 
     Notes that already have an analysis are simply completed. Notes without one
     are returned to `pending` with a fresh outbox event so they are processed
     again with a new event id.
+
+    The window must stay comfortably above the worst-case analysis time (model
+    service 60s x2 attempts + Groq fallback 30s x2 attempts ~= 3-4 min plus
+    overhead): a shorter window makes the reaper steal notes from a worker that
+    is still alive, causing duplicate analysis and conflicting status flips.
+
+    Requeueing runs as a single transaction for the status flip *and* the
+    retry event: a crash between them would otherwise leave a pending note
+    nothing will ever pick up. The NOT EXISTS clause closes the window where
+    the original worker commits its analysis while we requeue - that note
+    would sit pending forever, so we leave it alone and let the worker finish
+    it.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=max(30, stale_after_seconds))
     stuck = db.scalars(
@@ -318,12 +330,22 @@ def recover_stuck_notes(
                 recovered += 1
             continue
 
-        if not _set_note_status(
-            db, note.id, NoteStatus.processing, NoteStatus.pending, cache, note.owner_id
-        ):
+        # One transaction: status flip and retry event (see docstring).
+        result = db.execute(
+            update(Note)
+            .where(
+                Note.id == note.id,
+                Note.status == NoteStatus.processing,
+                ~exists().where(NoteAnalysis.note_id == note.id),
+            )
+            .values(status=NoteStatus.pending, updated_at=datetime.now(timezone.utc))
+        )
+        if result.rowcount != 1:
+            db.rollback()
             continue
         enqueue_note_created(db, note)
         db.commit()
+        safe_invalidate(cache, note_id=note.id, owner_id=note.owner_id)
         recovered += 1
 
     return recovered

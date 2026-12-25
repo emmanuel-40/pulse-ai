@@ -11,6 +11,9 @@ from app.services.outbox import publish_pending
 from app.services.processing import process_event, recover_stuck_notes
 from app.services.rag_jobs import process_pending_reindex
 
+# One consume batch per cycle; publish_pending may publish no more than this.
+CYCLE_BATCH_SIZE = 20
+
 
 def run_once() -> tuple[int, list[str]]:
     """One demo poll cycle, run inside the web process.
@@ -18,6 +21,11 @@ def run_once() -> tuple[int, list[str]]:
     Intended for free-tier hosting where a separate always-on worker is not
     available. It reuses the same outbox, broker abstraction, and processing
     code as the standalone worker.
+
+    The in-memory broker is created fresh (and thrown away) on every cycle, so
+    an event that is published but not consumed within the same cycle is lost -
+    the outbox already marked it published. That is why publishing and
+    consuming share CYCLE_BATCH_SIZE; with Kafka it is just the batch size.
     """
     broker = build_broker()
     cache = get_cache()
@@ -25,11 +33,11 @@ def run_once() -> tuple[int, list[str]]:
     try:
         recovered = recover_stuck_notes(db, cache)
         _, rag_results = process_pending_reindex(db)
-        published = publish_pending(db, broker)
+        published = publish_pending(db, broker, limit=CYCLE_BATCH_SIZE)
         messages = broker.consume(
             settings.kafka_notes_topic,
             settings.kafka_consumer_group,
-            max_messages=20,
+            max_messages=CYCLE_BATCH_SIZE,
             timeout_ms=250,
         )
 

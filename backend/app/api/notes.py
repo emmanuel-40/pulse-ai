@@ -97,7 +97,9 @@ async def transcribe_note_audio_endpoint(
     current_user: User = Depends(get_current_user),
 ) -> TranscribeResponse:
     try:
-        enforce_usage_limit(
+        # Blocking Redis call: keep it off the event loop (this endpoint is async).
+        await run_in_threadpool(
+            enforce_usage_limit,
             cache,
             action="transcribe",
             user_limit=settings.daily_transcribe_limit,
@@ -146,7 +148,14 @@ def get_note_endpoint(
     cache: Cache = Depends(get_cache),
     current_user: User = Depends(get_current_user),
 ) -> NoteOut:
-    key = item_cache_key(current_user.id, note_id)
+    """Serve one note, from cache when possible.
+
+    The list version is read *before* the DB read: if a mutation invalidates
+    the note in between, this request writes under the old version, which no
+    later reader will ask for, instead of resurrecting stale data.
+    """
+    version = get_list_version(cache, current_user.id)
+    key = item_cache_key(current_user.id, note_id, version)
     cached = safe_get(cache, key)
     if cached:
         return NoteOut.model_validate(loads(cached))

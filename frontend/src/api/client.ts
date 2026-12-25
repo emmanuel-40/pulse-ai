@@ -23,8 +23,10 @@ import {
   type TranscribeResponse,
 } from "../types";
 
-// An empty VITE_API_URL means same-origin (nginx proxies /api in the kind setup).
-// Set VITE_API_URL in the environment to override the hosted demo API.
+/*
+ * An empty VITE_API_URL means same-origin (nginx proxies /api in the kind setup).
+ * Set VITE_API_URL in the environment to override the hosted demo API.
+ */
 const DEFAULT_HOSTED_API_URL = "https://pulse-ai-3c4l.onrender.com";
 const API_URL =
   import.meta.env.VITE_API_URL ??
@@ -45,8 +47,37 @@ function friendlyStatus(status: number): string {
   return `HTTP ${status}`;
 }
 
+function friendlyValidationMessage(detail: unknown): string | null {
+  if (typeof detail === "string") return detail;
+  if (!Array.isArray(detail)) return null;
+
+  const first = detail[0] as { loc?: unknown; msg?: unknown; type?: unknown } | undefined;
+  const loc = Array.isArray(first?.loc) ? first.loc.map(String) : [];
+  const field = loc[loc.length - 1] ?? "";
+  const type = typeof first?.type === "string" ? first.type : "";
+  const msg = typeof first?.msg === "string" ? first.msg.toLowerCase() : "";
+
+  if (type === "string_too_short" || msg.includes("at least 1 character")) {
+    if (field === "question" || field === "request") return "Please type a question first.";
+    if (field === "content") return "Please write a note before saving.";
+    if (field === "password" || field === "new_password") return "Please enter a longer password.";
+    if (field === "code") return "Please enter the full 6-digit code.";
+    return "Please fill in the required field.";
+  }
+  if (type === "string_too_long" || msg.includes("at most")) {
+    if (field === "question" || field === "request") return "That question is too long. Please make it shorter.";
+    if (field === "content") return "This note is too long. Please shorten it.";
+    if (field === "title") return "The title is too long. Please use a shorter title.";
+    return "That text is too long. Please shorten it.";
+  }
+  if (field === "email" || msg.includes("valid email")) return "Please enter a valid email address.";
+  return null;
+}
+
 async function errorDetail(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  const friendly = friendlyValidationMessage(body?.detail);
+  if (friendly) return friendly;
   return typeof body?.detail === "string" ? body.detail : friendlyStatus(response.status);
 }
 
@@ -84,7 +115,16 @@ async function tryRefresh(): Promise<boolean> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       const res = await rawRequest("/api/auth/refresh", { method: "POST" });
-      return res.ok;
+      if (res.ok) return true;
+      /*
+       * Another tab may have rotated this same refresh token a moment ago:
+       * its response already installed the replacement cookie, so one retry
+       * picks that cookie up instead of bouncing the user to the login screen.
+       */
+      if (res.status !== 401) return false;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const retry = await rawRequest("/api/auth/refresh", { method: "POST" });
+      return retry.ok;
     })().finally(() => {
       refreshPromise = null;
     });

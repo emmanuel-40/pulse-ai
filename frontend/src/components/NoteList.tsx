@@ -10,7 +10,7 @@ const PAGE_SIZE = 10;
 
 function refreshIntervalFor(notes: Note[] | undefined) {
   const busy = notes?.some((note) => note.status === "pending" || note.status === "processing");
-  return busy ? 1000 : 15000;
+  return busy ? 4000 : 15000;
 }
 
 function EmptyState({ full }: { full: boolean }) {

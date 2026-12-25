@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from app.schemas.auth import (
     VerifyEmailRequest,
 )
 from app.services.auth import (
+    RefreshTokenRace,
     _deobfuscate_token,
     clear_session_cookies,
     create_access_token,
@@ -77,6 +78,50 @@ def _issue_session(response: Response, db: Session, user: User) -> None:
     set_session_cookies(response, access_token=access, refresh_token=refresh)
 
 
+def _claim_resend_slot(db: Session, user: User, *, kind: str) -> bool:
+    """Claim the resend cooldown in a single statement.
+
+    `can_resend()` on its own is check-then-act: two concurrent requests can
+    both pass it, both send a code, and the second write invalidates the code
+    the user just received. The conditional UPDATE only matches when the
+    cooldown has actually elapsed, so exactly one caller wins; the row stays
+    locked until this transaction commits, so the loser waits and then sees
+    the fresh timestamp.
+    """
+    column = User.email_verify_sent_at if kind == "verify" else User.password_reset_sent_at
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(seconds=settings.email_code_resend_seconds)
+    result = db.execute(
+        update(User)
+        .where(User.id == user.id, or_(column.is_(None), column <= cutoff))
+        .values(**{column.key: now})
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
+def _consume_verification_code(db: Session, user: User) -> int:
+    """Mark the user verified and clear their code in a single statement.
+
+    Only one of two concurrent submits with the same code matches (rowcount 1),
+    so a code can never be exchanged twice; the loser sees the winner's state
+    when it reloads the user below.
+    """
+    result = db.execute(
+        update(User)
+        .where(User.id == user.id, User.email_verify_code_hash.is_not(None))
+        .values(
+            is_email_verified=True,
+            email_verify_code_hash=None,
+            email_verify_expires_at=None,
+            email_verify_sent_at=None,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return result.rowcount
+
+
 @router.post("/register", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,
@@ -97,6 +142,9 @@ def register(
             _enforce_email_quota(cache, email)
         except DailyLimitExceeded as exc:
             raise_limit_http(exc)
+        if not _claim_resend_slot(db, existing, kind="verify"):
+            db.rollback()
+            raise HTTPException(status_code=429, detail="Please wait before requesting another code.")
         code = generate_code()
         existing.password_hash = hash_password(payload.password)
         existing.email_verify_code_hash = hash_code(code)
@@ -160,12 +208,11 @@ def verify_email(
     if is_expired(user.email_verify_expires_at) or not verify_code(payload.code, user.email_verify_code_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
 
-    user.is_email_verified = True
-    user.email_verify_code_hash = None
-    user.email_verify_expires_at = None
-    user.email_verify_sent_at = None
-    db.commit()
+    claimed = _consume_verification_code(db, user)
+    # synchronize_session=False left this object stale; reload it.
     db.refresh(user)
+    if claimed != 1 and not user.is_email_verified:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
 
     _issue_session(response, db, user)
     return _user_out(user)
@@ -190,6 +237,9 @@ def resend_verification(
         _enforce_email_quota(cache, email)
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)
+    if not _claim_resend_slot(db, user, kind="verify"):
+        db.rollback()
+        raise HTTPException(status_code=429, detail="Please wait before requesting another code.")
 
     code = generate_code()
     user.email_verify_code_hash = hash_code(code)
@@ -238,6 +288,9 @@ def refresh_session(
     try:
         raw = _deobfuscate_token(raw)
         user, new_refresh = rotate_refresh_token(db, raw_token=raw)
+    except RefreshTokenRace:
+        # Benign race: don't clear cookies over a rotation that resolved fine.
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated") from None
     except HTTPException:
         clear_session_cookies(response)
         raise
@@ -266,6 +319,10 @@ def forgot_password(
         _enforce_email_quota(cache, email)
     except DailyLimitExceeded as exc:
         raise_limit_http(exc)
+    if not _claim_resend_slot(db, user, kind="reset"):
+        db.rollback()
+        # Still generic to avoid leaking timing details.
+        return MessageOut(message="If the account exists, a password reset code has been sent.")
 
     code = generate_code()
     user.password_reset_code_hash = hash_code(code)

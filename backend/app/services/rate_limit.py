@@ -14,9 +14,13 @@ import logging
 from fastapi import HTTPException, Request, status
 
 from app.core.config import settings
-from app.services.cache import Cache
+from app.services.cache import Cache, InMemoryCache
 
 logger = logging.getLogger(__name__)
+
+# Used when the shared cache is unreachable (see _count).
+_local_backstop = InMemoryCache()
+_warned_backstop = False
 
 _LIMITS: dict[str, tuple[str, str]] = {
     "register": ("auth_register_limit", "auth_register_window_seconds"),
@@ -49,12 +53,23 @@ def _hashed_part(identity: str) -> str:
 
 
 def _count(cache: Cache, key: str, window: int) -> int:
+    """Increment a rate-limit bucket, falling back to an in-process one.
+
+    The shared cache is tried first on every call, so limits return to the
+    shared counter as soon as it is reachable again; while it is down they are
+    still enforced per process instead of failing open.
+    """
+    global _warned_backstop
     try:
         return cache.incr_with_ttl(key, window)
     except Exception:
-        # Do not lock everyone out if the cache is briefly unavailable.
-        logger.warning("rate limit cache unavailable; allowing request", exc_info=True)
-        return 1
+        if not _warned_backstop:
+            _warned_backstop = True
+            logger.warning(
+                "rate limit cache unavailable; enforcing limits with in-process counters",
+                exc_info=True,
+            )
+        return _local_backstop.incr_with_ttl(key, window)
 
 
 def enforce_auth_rate_limit(
