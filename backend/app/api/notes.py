@@ -110,6 +110,19 @@ async def transcribe_note_audio_endpoint(
         raise_limit_http(exc)
 
     data = await file.read()
+    max_bytes = settings.max_audio_upload_mb * 1024 * 1024
+    if len(data) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Audio file is too large. Max size is {settings.max_audio_upload_mb} MB.",
+        )
+    # Cache transcript for identical audio to avoid re-transcribing the same file.
+    import hashlib
+    audio_hash = hashlib.sha256(data).hexdigest()
+    transcript_cache_key = f"transcript:{audio_hash}"
+    cached = safe_get(cache, transcript_cache_key)
+    if cached:
+        return TranscribeResponse(text=cached, filename=file.filename or "voice-note.webm")
     try:
         # Transcription is a blocking HTTP call; keep the event loop free while it runs.
         result = await run_in_threadpool(
@@ -118,6 +131,7 @@ async def transcribe_note_audio_endpoint(
     except TranscriptionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    safe_set(cache, transcript_cache_key, result.text, 60 * 60 * 24)
     return TranscribeResponse(text=result.text, filename=file.filename or "voice-note.webm")
 
 

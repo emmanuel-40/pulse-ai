@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-20b"
     groq_whisper_model: str = "whisper-large-v3-turbo"
     model_service_url: str = "http://localhost:8001"
-    max_audio_upload_mb: int = 15
+    max_audio_upload_mb: int = 5
 
     # RAG / embeddings
     rag_enabled: bool = False

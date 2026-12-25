@@ -120,6 +120,11 @@ export function NoteForm() {
   }
 
   async function transcribeBlob(blob: Blob, name: string) {
+    const maxBytes = 5 * 1024 * 1024;
+    if (blob.size > maxBytes) {
+      setError("Audio file is too large. Max size is 5 MB.");
+      return;
+    }
     setTranscribing(true);
     setError("");
     try {
