@@ -78,7 +78,17 @@ def _lexical_score(query: str, content: str) -> float:
         return 0.0
     text = content.lower()
     hits = sum(1 for t in q_tokens if t in text)
-    return hits / len(q_tokens)
+    score = hits / len(q_tokens)
+
+    # Small boosts for intent words so "meeting time/day" questions prefer meeting notes.
+    q = query.lower()
+    if "meeting" in q and "meeting" in text:
+        score += 0.35
+    if any(w in q for w in ("time", "when", "day", "date")) and re.search(r"\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow)\b", text):
+        score += 0.35
+    if "how many" in q and re.search(r"\b\d+\b", text):
+        score += 0.1
+    return score
 
 
 def sync_note_chunks(db: Session, note: Note, *, embedder: Embedder | None = None, embed: bool = True) -> int:
@@ -234,7 +244,12 @@ def search_note_chunks(
             )
         )
 
-    return sorted(matches.values(), key=lambda item: (item.score, -item.chunk_index), reverse=True)[:max_results]
+    ranked = []
+    for m in matches.values():
+        # Blend lexical intent boost even for semantic matches.
+        boosted = m.score + max(0.0, _lexical_score(q, m.content)) * 0.15
+        ranked.append(ChunkMatch(note_id=m.note_id, chunk_index=m.chunk_index, content=m.content, score=round(boosted, 4)))
+    return sorted(ranked, key=lambda item: (item.score, -item.chunk_index), reverse=True)[:max_results]
 
 
 def _build_grounded_fallback_answer(question: str, matches: list[ChunkMatch]) -> str:

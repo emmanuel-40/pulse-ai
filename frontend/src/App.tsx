@@ -50,8 +50,26 @@ function AuthCard() {
         )}
         {(a.mode === "verify" || a.mode === "reset") && (
           <label className="block">
-            <span className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400">6-digit code</span>
-            <input className="w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2.5 text-sm tracking-[0.3em] text-white outline-none focus:border-violet-400/60" inputMode="numeric" pattern="\d{6}" maxLength={6} value={a.code} onChange={(e) => a.setCode(e.target.value.replace(/\D/g, "").slice(0,6))} required />
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="block text-xs font-medium uppercase tracking-wider text-slate-400">6-digit code</span>
+              <button
+                type="button"
+                className="text-[11px] text-violet-300 hover:text-violet-200"
+                onClick={async () => {
+                  try {
+                    const text = await navigator.clipboard.readText();
+                    const digits = (text || "").replace(/\D/g, "").slice(0, 6);
+                    if (digits) a.setCode(digits);
+                  } catch {
+                    /* ignore clipboard errors */
+                  }
+                }}
+              >
+                Paste code
+              </button>
+            </div>
+            <input className="w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2.5 text-sm tracking-[0.3em] text-white outline-none focus:border-violet-400/60" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={a.code} onChange={(e) => a.setCode(e.target.value.replace(/\D/g, "").slice(0,6))} required />
+            <p className="mt-1 text-[11px] text-slate-500">Open your email, copy the code, then tap Paste code.</p>
           </label>
         )}
         {a.mode === "reset" && (
