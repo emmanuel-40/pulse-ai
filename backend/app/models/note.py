@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, Uuid
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -29,6 +29,10 @@ ALLOWED_TRANSITIONS: dict[NoteStatus, set[NoteStatus]] = {
 
 class Note(Base):
     __tablename__ = "notes"
+    __table_args__ = (
+        # Supports list_notes(owner_id, order by created_at desc) without extra sorting.
+        Index("ix_notes_owner_id_created_at", "owner_id", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
