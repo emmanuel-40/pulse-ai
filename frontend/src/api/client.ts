@@ -41,7 +41,7 @@ function friendlyStatus(status: number): string {
   if (status === 413) return "That file is too large. Please upload a smaller file.";
   if (status === 429) return "You are sending requests too quickly. Please try again shortly.";
   if (status === 502 || status === 503) {
-    return "PulseAI is starting up or temporarily unavailable. Free hosting can take about a minute to wake up, so please try again shortly.";
+    return "PulseAI is temporarily unavailable. Please try again in a moment.";
   }
   if (status >= 500) return "Something went wrong on our side. Please try again in a moment.";
   return `HTTP ${status}`;
@@ -93,19 +93,28 @@ async function parseResponse<T>(response: Response, schema: z.ZodType<T>): Promi
 }
 
 const UNREACHABLE_MESSAGE =
-  "Could not reach PulseAI. The server may be waking up after being idle, please try again in a moment.";
+  "Could not reach PulseAI. Please check your connection and try again.";
 
-async function rawRequest(path: string, init?: RequestInit): Promise<Response> {
+async function rawRequest(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<Response> {
+  const { timeoutMs = 90000, ...rest } = init || {};
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(`${API_URL}${path}`, {
       credentials: "include",
-      ...init,
+      ...rest,
+      signal: rest.signal ?? controller.signal,
       headers: {
-        ...(init?.headers || {}),
+        ...(rest?.headers || {}),
       },
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("That took too long. Please try again.");
+    }
     throw new Error(UNREACHABLE_MESSAGE);
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 
