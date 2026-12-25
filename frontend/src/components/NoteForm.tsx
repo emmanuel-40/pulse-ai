@@ -76,6 +76,13 @@ export function NoteForm() {
   });
 
   async function handleFile(file: File) {
+    const allowed = [".txt", ".md", ".markdown", ".csv", ".log", ".json", ".pdf", ".docx"];
+    const name = file.name.toLowerCase();
+    const ok = allowed.some((ext) => name.endsWith(ext));
+    if (!ok) {
+      setError("Unsupported file type. Please upload TXT, MD, CSV, JSON, PDF, or DOCX.");
+      return;
+    }
     setError("");
     setExtracting(true);
     try {
