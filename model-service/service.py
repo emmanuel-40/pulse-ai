@@ -112,11 +112,18 @@ def analyze_text(request: AnalyzeRequest) -> AnalyzeResponse:
 
     summary = None
     summary_model = "rules-sum"
+    wc = len(content.split())
 
-    # Prefer local fine-tuned summarizer (Track B) when available.
-    summary = summarize_with_finetuned(content)
-    if summary:
-        summary_model = "ft-sum:t5-small"
+    # Long notes: extractive is currently more reliable than the small fine-tuned
+    # summarizer (see ml/artifacts/evaluation.json: ROUGE-L 0.31 vs 0.41 baseline).
+    # Short notes: prefer the fine-tuned summarizer (Track B) when available.
+    if wc > 120:
+        summary = build_summary(content)
+        summary_model = "extractive-sum"
+    else:
+        summary = summarize_with_finetuned(content)
+        if summary:
+            summary_model = "ft-sum:t5-small"
 
     # Optional HF pretrained summarizer fallback/engine path.
     if not summary and settings.analyzer_engine.lower() == "hf":
@@ -126,8 +133,8 @@ def analyze_text(request: AnalyzeRequest) -> AnalyzeResponse:
 
     if not summary:
         summary = build_summary(content)
-        if summary_model == "rules-sum" and settings.analyzer_engine.lower() == "hf":
-            summary_model = f"rules-sum-fallback:{settings.hf_summarization_model}"
+        if summary_model == "rules-sum":
+            summary_model = "extractive-sum"
 
     predicted_category, category_model = predict_category(content)
     category = predicted_category or detect_category(content)
