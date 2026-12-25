@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     analyzer_engine: str = "rules"  # rules | hf
-    hf_summarization_model: str = "sshleifer/distilbart-cnn-12-6"
+    hf_summarization_model: str = "t5-small"
     hf_max_input_chars: int = 4000
     hf_min_length: int = 20
     hf_max_length: int = 90

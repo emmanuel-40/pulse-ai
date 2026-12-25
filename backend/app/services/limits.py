@@ -112,13 +112,26 @@ def enforce_usage_limit(
     counter moves: otherwise a retry loop over its personal limit would
     silently burn the whole demo's daily budget while being rejected.
     """
+    from app.core.config import settings
+
+    total_user_limit = int(getattr(settings, "daily_total_limit", 0) or 0)
+    total_global_limit = int(getattr(settings, "daily_total_global_limit", 0) or 0)
+
     scoped = (user_id is not None or identity is not None) and user_limit > 0
     if scoped:
         user_key = _usage_key(action=action, user_id=user_id, identity=identity, scope="user")
         if _peek(cache, user_key) >= user_limit:
             raise DailyLimitExceeded(action, user_limit, scope="user")
+        if total_user_limit > 0:
+            total_key = _usage_key(action="total_actions", user_id=user_id, identity=identity, scope="user")
+            if _peek(cache, total_key) >= total_user_limit:
+                raise DailyLimitExceeded("daily actions", total_user_limit, scope="user")
+
     if global_limit > 0:
         enforce_daily_limit(cache, action=action, limit=global_limit, scope="global")
+    if total_global_limit > 0:
+        enforce_daily_limit(cache, action="total_actions", limit=total_global_limit, scope="global")
+
     if scoped:
         enforce_daily_limit(
             cache,
@@ -128,6 +141,15 @@ def enforce_usage_limit(
             identity=identity,
             scope="user",
         )
+        if total_user_limit > 0:
+            enforce_daily_limit(
+                cache,
+                action="total_actions",
+                limit=total_user_limit,
+                user_id=user_id,
+                identity=identity,
+                scope="user",
+            )
 
 
 def raise_limit_http(exc: DailyLimitExceeded) -> None:

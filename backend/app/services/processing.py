@@ -54,12 +54,18 @@ def build_summary(content: str) -> str:
         words = content.split()
         if not words:
             return "Empty note"
-        snippet = " ".join(words[:40])
-        return snippet if len(words) <= 40 else f"{snippet}..."
-    summary = " ".join(sentences[:2])
+        snippet = " ".join(words[:80])
+        return snippet if len(words) <= 80 else f"{snippet}..."
+    # Prefer real content sentences over short headings/titles.
+    meaningful = [
+        s for s in sentences
+        if len(s.split()) >= 8 and not (s.isupper() and len(s.split()) <= 8)
+    ]
+    picked = meaningful[:3] if meaningful else sentences[:3]
+    summary = " ".join(picked)
     words = summary.split()
-    if len(words) > 45:
-        return " ".join(words[:45]) + "..."
+    if len(words) > 90:
+        return " ".join(words[:90]) + "..."
     return summary
 
 

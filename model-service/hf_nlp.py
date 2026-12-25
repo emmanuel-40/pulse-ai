@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -16,9 +15,20 @@ def _resolve_model_path(path_str: str) -> Path:
     return path
 
 
-@lru_cache(maxsize=1)
+_finetuned_summarizer_cache: tuple[Any, Any] | None = None
+_finetuned_summarizer_checked = False
+_hf_summarizer_cache: tuple[Any, Any] | None = None
+_hf_summarizer_failed = False
+
+
 def get_finetuned_summarizer() -> tuple[Any, Any] | None:
     """Load local fine-tuned seq2seq summarizer (Track B artifact) when available."""
+    global _finetuned_summarizer_cache, _finetuned_summarizer_checked
+    if _finetuned_summarizer_cache is not None:
+        return _finetuned_summarizer_cache
+    if _finetuned_summarizer_checked:
+        return None
+    _finetuned_summarizer_checked = True
     if not settings.use_finetuned_summarizer:
         return None
     model_path = _resolve_model_path(settings.finetuned_summarizer_path)
@@ -29,25 +39,29 @@ def get_finetuned_summarizer() -> tuple[Any, Any] | None:
 
         tokenizer = AutoTokenizer.from_pretrained(str(model_path))
         model = AutoModelForSeq2SeqLM.from_pretrained(str(model_path))
-        return tokenizer, model
+        _finetuned_summarizer_cache = (tokenizer, model)
+        return _finetuned_summarizer_cache
     except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None
 
 
-@lru_cache(maxsize=1)
-def get_hf_summarizer() -> Any:
-    """Lazy-load HF summarization pipeline. Returns None when unavailable."""
-    if settings.analyzer_engine.lower() != "hf":
+def get_hf_summarizer() -> tuple[Any, Any] | None:
+    """Lazy-load pretrained HF seq2seq summarizer. Returns None when unavailable."""
+    global _hf_summarizer_cache, _hf_summarizer_failed
+    if _hf_summarizer_cache is not None:
+        return _hf_summarizer_cache
+    if _hf_summarizer_failed:
         return None
     try:
-        from transformers import pipeline  # type: ignore
+        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer  # type: ignore
 
-        return pipeline(
-            "summarization",
-            model=settings.hf_summarization_model,
-            tokenizer=settings.hf_summarization_model,
-        )
+        model_name = settings.hf_summarization_model
+        tokenizer = AutoTokenizer.from_pretrained(model_name)
+        model = AutoModelForSeq2SeqLM.from_pretrained(model_name)
+        _hf_summarizer_cache = (tokenizer, model)
+        return _hf_summarizer_cache
     except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
+        _hf_summarizer_failed = True
         return None
 
 
@@ -73,14 +87,17 @@ def summarize_with_finetuned(text: str) -> str | None:
             "summarize: " + cleaned,
             return_tensors="pt",
             truncation=True,
-            max_length=256,
+            max_length=512,
         )
         out = model.generate(
             **inp,
-            max_new_tokens=min(settings.hf_max_length, 64),
-            min_length=max(5, min(settings.hf_min_length, 20)),
+            max_new_tokens=min(max(settings.hf_max_length, 120), 160),
+            min_length=max(20, min(settings.hf_min_length, 40)),
             do_sample=False,
-            num_beams=2,
+            num_beams=4,
+            no_repeat_ngram_size=3,
+            length_penalty=1.0,
+            early_stopping=True,
         )
         summary = tokenizer.decode(out[0], skip_special_tokens=True).strip()
         return summary or None
@@ -104,24 +121,27 @@ def summarize_with_hf(text: str) -> str | None:
     if word_count < 25:
         return None
 
-    max_new_tokens = min(settings.hf_max_length, max(30, word_count // 2))
-    min_length = min(settings.hf_min_length, max(10, max_new_tokens - 10))
-    if min_length >= max_new_tokens:
-        min_length = max(5, max_new_tokens - 5)
+    max_new_tokens = min(max(settings.hf_max_length, 120), 180)
+    min_length = min(max(settings.hf_min_length, 30), max_new_tokens - 10)
 
     try:
+        model_name = str(getattr(getattr(model, "config", None), "_name_or_path", "") or settings.hf_summarization_model).lower()
+        input_text = f"summarize: {cleaned}" if "t5" in model_name else cleaned
         inp = tokenizer(
-            cleaned,
+            input_text,
             return_tensors="pt",
             truncation=True,
-            max_length=1024,
+            max_length=512 if "t5" in model_name else 1024,
         )
         out = model.generate(
             **inp,
             max_new_tokens=max_new_tokens,
             min_length=min_length,
             do_sample=False,
-            num_beams=2,
+            num_beams=4,
+            no_repeat_ngram_size=3,
+            length_penalty=1.0,
+            early_stopping=True,
         )
         summary = tokenizer.decode(out[0], skip_special_tokens=True).strip()
         return summary or None

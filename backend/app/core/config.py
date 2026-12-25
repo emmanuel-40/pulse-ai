@@ -55,14 +55,16 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = False
 
     # Abuse protection (per-user and global demo quotas)
-    daily_note_limit: int = 30
-    daily_note_global_limit: int = 500
-    daily_ai_limit: int = 15          # Groq chat total per user/day (Ask + Assistant)
-    daily_ai_global_limit: int = 90    # Groq chat total across all users/day
-    daily_transcribe_limit: int = 15  # Whisper/Groq audio transcriptions per user/day
-    daily_transcribe_global_limit: int = 90
+    daily_total_limit: int = 10        # total actions per user/day (notes + transcribe + ask + agent + reindex)
+    daily_total_global_limit: int = 100
+    daily_note_limit: int = 10
+    daily_note_global_limit: int = 100
+    daily_ai_limit: int = 10          # Groq chat total per user/day (Ask + Assistant)
+    daily_ai_global_limit: int = 100   # Groq chat total across all users/day
+    daily_transcribe_limit: int = 10  # Whisper/Groq audio transcriptions per user/day
+    daily_transcribe_global_limit: int = 100
     daily_reindex_limit: int = 5
-    daily_reindex_global_limit: int = 30
+    daily_reindex_global_limit: int = 50
     daily_email_limit: int = 3        # verification/reset emails per email address/day
     daily_email_global_limit: int = 30 # Brevo emails total/day (demo safety cap)
 

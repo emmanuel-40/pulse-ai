@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
 
 from category_model import predict_category
 from config import settings
@@ -50,13 +52,19 @@ def build_summary(content: str) -> str:
         words = content.split()
         if not words:
             return "Empty note"
-        snippet = " ".join(words[:40])
-        return snippet if len(words) <= 40 else f"{snippet}..."
+        snippet = " ".join(words[:80])
+        return snippet if len(words) <= 80 else f"{snippet}..."
 
-    summary = " ".join(sentences[:2])
+    # Prefer real content sentences over short headings/titles.
+    meaningful = [
+        s for s in sentences
+        if len(s.split()) >= 8 and not (s.isupper() and len(s.split()) <= 8)
+    ]
+    picked = meaningful[:3] if meaningful else sentences[:3]
+    summary = " ".join(picked)
     words = summary.split()
-    if len(words) > 45:
-        return " ".join(words[:45]) + "..."
+    if len(words) > 90:
+        return " ".join(words[:90]) + "..."
     return summary
 
 
@@ -107,24 +115,113 @@ def detect_category(content: str) -> str:
     return "general"
 
 
+def _load_env_file(path: Path) -> None:
+    import os
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if k and k not in os.environ:
+            os.environ[k] = v
+
+
+def summarize_with_groq(content: str) -> str | None:
+    import os
+    import httpx
+    # allow model-service to reuse backend env locally
+    _load_env_file(Path(__file__).resolve().parents[1] / "backend" / ".env")
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip()
+    if not api_key or len(content.split()) < 20:
+        return None
+    prompt = (
+        "Summarize the note in 2-4 clear sentences. "
+        "Keep only the main point and key details. Do not repeat the text verbatim. "
+        "Use plain ASCII punctuation.\n\n"
+        f"Note:\n{content[:6000]}"
+    )
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": "You write concise, factual summaries in plain ASCII text."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "temperature": 0.2,
+                    "max_tokens": 220,
+                },
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        text = (((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+        if text:
+            text = (
+                text.replace("\u2019", "'").replace("\u2018", "'")
+                .replace("\u201c", '"').replace("\u201d", '"')
+                .replace("\u2013", "-").replace("\u2014", "-")
+                .replace("\u00a0", " ")
+            )
+            text = re.sub(r"[^\x09\x0A\x0D\x20-\x7E]", "", text)
+            text = re.sub(r"\s+", " ", text).strip()
+        return text or None
+    except Exception:
+        return None
+
+
 def analyze_text(request: AnalyzeRequest) -> AnalyzeResponse:
     content = request.content.strip()
 
     summary = None
     summary_model = "rules-sum"
+    is_production = os.getenv("APP_ENV", "development").lower() == "production"
 
-    # Prefer pretrained Hugging Face summarizer for better general summaries.
-    summary = summarize_with_hf(content)
-    if summary:
-        summary_model = f"hf-sum:{settings.hf_summarization_model}"
+    def _try_groq() -> bool:
+        nonlocal summary, summary_model
+        if summary:
+            return True
+        summary = summarize_with_groq(content)
+        if summary:
+            summary_model = "groq-sum"
+            return True
+        return False
 
-    # Fallback to local fine-tuned summarizer (Track B) if HF summarizer is unavailable.
-    if not summary:
+    def _try_finetuned() -> bool:
+        nonlocal summary, summary_model
+        if summary:
+            return True
         summary = summarize_with_finetuned(content)
         if summary:
             summary_model = "ft-sum:t5-small"
+            return True
+        return False
 
-    # Final fallback to deterministic extractive summary.
+    def _try_hf() -> bool:
+        nonlocal summary, summary_model
+        if summary:
+            return True
+        summary = summarize_with_hf(content)
+        if summary:
+            summary_model = f"hf-sum:{settings.hf_summarization_model}"
+            return True
+        return False
+
+    if is_production:
+        # Production: prefer Groq (model service may be unavailable/costly to host).
+        _try_groq() or _try_hf() or _try_finetuned()
+    else:
+        # Local/dev: prefer our fine-tuned summarizer first, then Groq as fallback.
+        _try_finetuned() or _try_hf() or _try_groq()
+
+    # Final fallback: extractive summary.
     if not summary:
         summary = build_summary(content)
         summary_model = "extractive-sum"
