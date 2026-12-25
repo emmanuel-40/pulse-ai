@@ -248,7 +248,7 @@ export function NoteForm() {
               onDragLeave={() => setDragging(false)}
               onDrop={onDrop}
             >
-              <input ref={fileInputRef} type="file" className="hidden" accept=".txt,.text,.md,.markdown,.csv,.log,.json,.pdf,.docx" onChange={onFileChange} />
+              <input ref={fileInputRef} type="file" className="hidden" accept=".txt,.md,.markdown,.csv,.log,.json,.pdf,.docx,text/plain,text/markdown,text/csv,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={onFileChange} />
               <UploadCloud className="mx-auto h-6 w-6 text-violet-300" />
               <p className="mt-2 text-sm text-slate-200">Drop a file here, or{" "}
                 <button className="font-semibold text-violet-300 underline-offset-4 hover:underline" type="button" onClick={() => fileInputRef.current?.click()}>browse</button>
