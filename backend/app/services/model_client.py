@@ -47,7 +47,7 @@ def _call_model_service(payload: dict[str, Any]) -> dict[str, Any] | None:
     url = f"{settings.model_service_url.rstrip('/')}/analyze"
 
     def request() -> dict[str, Any]:
-        response = httpx.post(url, json=payload, timeout=60.0)
+        response = httpx.post(url, json=payload, timeout=180.0)
         response.raise_for_status()
         return response.json()
 
