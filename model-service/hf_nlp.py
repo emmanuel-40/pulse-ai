@@ -121,7 +121,7 @@ def summarize_with_finetuned(text: str) -> str | None:
     cleaned = cleaned[: settings.hf_max_input_chars]
     # Short notes do not benefit from seq2seq generation; the extractive/Groq fallback
     # is faster and usually more faithful for them.
-    if len(cleaned.split()) < 60:
+    if len(cleaned.split()) < 25:
         return None
     try:
         chunks = _chunk_words(cleaned, max_words=220, overlap=30)
@@ -154,7 +154,7 @@ def summarize_with_hf(text: str) -> str | None:
     # HF models have token limits; keep input bounded.
     cleaned = cleaned[: settings.hf_max_input_chars]
     word_count = len(cleaned.split())
-    if word_count < 60:
+    if word_count < 25:
         return None
 
     max_new_tokens = min(max(settings.hf_max_length, 120), 180)
