@@ -69,6 +69,47 @@ def _clean_text(text: str) -> str:
     return " ".join(text.split()).strip()
 
 
+def _chunk_words(text: str, max_words: int = 220, overlap: int = 30) -> list[str]:
+    words = text.split()
+    if len(words) <= max_words:
+        return [text]
+    chunks: list[str] = []
+    start = 0
+    while start < len(words):
+        end = min(len(words), start + max_words)
+        chunk = " ".join(words[start:end]).strip()
+        if chunk:
+            chunks.append(chunk)
+        if end >= len(words):
+            break
+        start = max(end - overlap, start + 1)
+    return chunks or [text]
+
+
+def _generate_summary(tokenizer: Any, model: Any, cleaned: str, *, max_new_tokens: int, min_length: int) -> str | None:
+    model_name = str(getattr(getattr(model, "config", None), "_name_or_path", "") or settings.hf_summarization_model).lower()
+    input_text = f"summarize note clearly and factually: {cleaned}" if "t5" in model_name or "flan" in model_name else cleaned
+    max_input = 512 if "t5" in model_name or "flan" in model_name else 1024
+    inp = tokenizer(
+        input_text,
+        return_tensors="pt",
+        truncation=True,
+        max_length=max_input,
+    )
+    out = model.generate(
+        **inp,
+        max_new_tokens=max_new_tokens,
+        min_length=min( min_length, max_new_tokens - 5),
+        do_sample=False,
+        num_beams=4,
+        no_repeat_ngram_size=3,
+        length_penalty=1.0,
+        early_stopping=True,
+    )
+    summary = tokenizer.decode(out[0], skip_special_tokens=True).strip()
+    return summary or None
+
+
 def summarize_with_finetuned(text: str) -> str | None:
     loaded = get_finetuned_summarizer()
     if loaded is None:
@@ -83,24 +124,19 @@ def summarize_with_finetuned(text: str) -> str | None:
     if len(cleaned.split()) < 25:
         return None
     try:
-        inp = tokenizer(
-            "summarize: " + cleaned,
-            return_tensors="pt",
-            truncation=True,
-            max_length=512,
-        )
-        out = model.generate(
-            **inp,
-            max_new_tokens=min(max(settings.hf_max_length, 120), 160),
-            min_length=max(20, min(settings.hf_min_length, 40)),
-            do_sample=False,
-            num_beams=4,
-            no_repeat_ngram_size=3,
-            length_penalty=1.0,
-            early_stopping=True,
-        )
-        summary = tokenizer.decode(out[0], skip_special_tokens=True).strip()
-        return summary or None
+        chunks = _chunk_words(cleaned, max_words=220, overlap=30)
+        partials: list[str] = []
+        for chunk in chunks[:4]:  # cap work for very long notes
+            part = _generate_summary(tokenizer, model, chunk, max_new_tokens=min(max(settings.hf_max_length, 120), 160), min_length=max(20, min(settings.hf_min_length, 35)))
+            if part:
+                partials.append(part)
+        if not partials:
+            return None
+        if len(partials) == 1:
+            return partials[0]
+        combined = " ".join(partials)
+        final = _generate_summary(tokenizer, model, combined, max_new_tokens=140, min_length=30)
+        return final or " ".join(partials)
     except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None
 
@@ -125,25 +161,18 @@ def summarize_with_hf(text: str) -> str | None:
     min_length = min(max(settings.hf_min_length, 30), max_new_tokens - 10)
 
     try:
-        model_name = str(getattr(getattr(model, "config", None), "_name_or_path", "") or settings.hf_summarization_model).lower()
-        input_text = f"summarize: {cleaned}" if "t5" in model_name else cleaned
-        inp = tokenizer(
-            input_text,
-            return_tensors="pt",
-            truncation=True,
-            max_length=512 if "t5" in model_name else 1024,
-        )
-        out = model.generate(
-            **inp,
-            max_new_tokens=max_new_tokens,
-            min_length=min_length,
-            do_sample=False,
-            num_beams=4,
-            no_repeat_ngram_size=3,
-            length_penalty=1.0,
-            early_stopping=True,
-        )
-        summary = tokenizer.decode(out[0], skip_special_tokens=True).strip()
-        return summary or None
+        chunks = _chunk_words(cleaned, max_words=300, overlap=40)
+        partials: list[str] = []
+        for chunk in chunks[:4]:
+            part = _generate_summary(tokenizer, model, chunk, max_new_tokens=max_new_tokens, min_length=min_length)
+            if part:
+                partials.append(part)
+        if not partials:
+            return None
+        if len(partials) == 1:
+            return partials[0]
+        combined = " ".join(partials)
+        final = _generate_summary(tokenizer, model, combined, max_new_tokens=max_new_tokens, min_length=30)
+        return final or " ".join(partials)
     except Exception:  # noqa: BLE001 - optional HF path; callers use fallbacks
         return None

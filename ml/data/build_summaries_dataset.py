@@ -135,12 +135,38 @@ EXTRA_ROWS = [
 ]
 
 
+def _load_jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    rows: list[dict] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        rows.append(json.loads(line))
+    return rows
+
+
 def main() -> None:
     out = Path("ml/data/summaries_labeled.jsonl")
     out.parent.mkdir(parents=True, exist_ok=True)
-    all_rows = ROWS + EXTRA_ROWS
-    out.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in all_rows) + "\n", encoding="utf-8")
-    print(f"wrote {len(all_rows)} rows to {out}")
+
+    # Real, human-reviewed examples should be added here (highest value).
+    real_rows = _load_jsonl(Path("ml/data/summaries_real.jsonl"))
+
+    all_rows = ROWS + EXTRA_ROWS + real_rows
+    # de-dupe by id/text
+    seen: set[str] = set()
+    deduped: list[dict] = []
+    for row in all_rows:
+        key = str(row.get("id") or row.get("text"))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(row)
+
+    out.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in deduped) + "\n", encoding="utf-8")
+    print(f"wrote {len(deduped)} rows to {out} (real_rows={len(real_rows)})")
 
 
 if __name__ == "__main__":

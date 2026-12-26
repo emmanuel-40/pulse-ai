@@ -32,8 +32,8 @@ ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Small seq2seq model. t5-small is CPU-feasible for a tiny demo dataset.
 MODEL_NAME = "t5-small"
-MAX_INPUT = 256
-MAX_TARGET = 64
+MAX_INPUT = 384
+MAX_TARGET = 96
 
 
 def load_rows() -> list[dict]:
@@ -64,7 +64,7 @@ def main() -> None:
 
     def preprocess(batch):
         # T5 expects a task prefix for summarization.
-        texts = ["summarize: " + t for t in batch["text"]]
+        texts = ["summarize note clearly and factually: " + t for t in batch["text"]]
         inputs = tokenizer(texts, max_length=MAX_INPUT, truncation=True)
         labels = tokenizer(text_target=batch["summary"], max_length=MAX_TARGET, truncation=True)
         inputs["labels"] = labels["input_ids"]
