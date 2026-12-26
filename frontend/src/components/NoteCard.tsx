@@ -118,7 +118,9 @@ export function NoteCard({ note }: { note: Note }) {
         </div>
       )}
 
-      <p className="mt-3 whitespace-pre-wrap break-words text-xs leading-6 text-slate-400">{shownContent}</p>
+      <div className={expanded && isLong ? "mt-3 max-h-64 overflow-y-auto rounded-lg border border-white/[0.06] bg-white/[0.02] p-3" : "mt-3"}>
+        <p className="whitespace-pre-wrap break-words text-xs leading-6 text-slate-400">{shownContent}</p>
+      </div>
 
       {isLong && (
         <button className="btn-ghost mt-1.5 !px-0" type="button" onClick={() => setExpanded((v) => !v)}>

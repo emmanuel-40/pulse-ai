@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Loader2, RefreshCw } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { fetchNotes } from "../api/client";
 import type { Note } from "../types";
@@ -77,6 +78,18 @@ function FullNotes() {
     });
 
   const notes = data?.pages.flat() ?? [];
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!hasNextPage || isFetchingNextPage) return;
+    const node = loadMoreRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) void fetchNextPage();
+    }, { rootMargin: "200px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   return (
     <section className="panel">
@@ -108,7 +121,7 @@ function FullNotes() {
       )}
 
       {hasNextPage && (
-        <div className="mt-6 flex justify-center">
+        <div ref={loadMoreRef} className="mt-6 flex justify-center">
           <button
             className="btn-secondary !px-5 !py-2.5"
             type="button"
