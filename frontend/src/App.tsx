@@ -210,7 +210,7 @@ function Landing() {
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">What it feels like</p>
               <div className="mt-4 space-y-3">
                 <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-4"><p className="text-xs text-slate-500">You save</p><p className="mt-1 text-sm text-slate-200">"Team meeting: design review moved to Tuesday 2pm. Sarah will share the updated mockups, and we need feedback before Friday."</p></div>
-                <div className="rounded-2xl border border-violet-400/20 bg-violet-500/10 p-4"><p className="text-xs text-violet-200">PulseAI returns</p><p className="mt-1 text-sm text-slate-100">Summary: Design review moved to Tuesday 2pm. Sarah will share updated mockups, and feedback is needed before Friday.</p><p className="mt-2 text-xs text-slate-300">Action items (from your note): Review mockups before Friday ? Share updated mockups</p></div>
+                <div className="rounded-2xl border border-violet-400/20 bg-violet-500/10 p-4"><p className="text-xs text-violet-200">PulseAI returns</p><p className="mt-1 text-sm text-slate-100">Summary: Design review moved to Tuesday 2pm. Sarah will share updated mockups, and feedback is needed before Friday.</p><p className="mt-2 text-xs text-slate-300">Action items found in the note: Sarah to share updated mockups. Team to give feedback before Friday.</p></div>
               </div>
               <button onClick={openAuth} className="mt-5 w-full rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15">Create your account</button>
             </div>
