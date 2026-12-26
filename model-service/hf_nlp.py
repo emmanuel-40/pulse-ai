@@ -99,9 +99,9 @@ def _generate_summary(tokenizer: Any, model: Any, cleaned: str, *, max_new_token
     out = model.generate(
         **inp,
         max_new_tokens=max_new_tokens,
-        min_length=min( min_length, max_new_tokens - 5),
+        min_length=min(min_length, max_new_tokens - 5),
         do_sample=False,
-        num_beams=4,
+        num_beams=2,
         no_repeat_ngram_size=3,
         length_penalty=1.0,
         early_stopping=True,
@@ -119,9 +119,9 @@ def summarize_with_finetuned(text: str) -> str | None:
     if not cleaned:
         return None
     cleaned = cleaned[: settings.hf_max_input_chars]
-    # Short notes do not benefit from seq2seq generation; the extractive fallback
-    # is both faster and more faithful for them.
-    if len(cleaned.split()) < 25:
+    # Short notes do not benefit from seq2seq generation; the extractive/Groq fallback
+    # is faster and usually more faithful for them.
+    if len(cleaned.split()) < 60:
         return None
     try:
         chunks = _chunk_words(cleaned, max_words=220, overlap=30)
@@ -154,7 +154,7 @@ def summarize_with_hf(text: str) -> str | None:
     # HF models have token limits; keep input bounded.
     cleaned = cleaned[: settings.hf_max_input_chars]
     word_count = len(cleaned.split())
-    if word_count < 25:
+    if word_count < 60:
         return None
 
     max_new_tokens = min(max(settings.hf_max_length, 120), 180)
