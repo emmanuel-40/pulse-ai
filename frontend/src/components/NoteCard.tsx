@@ -68,7 +68,7 @@ export function NoteCard({ note }: { note: Note }) {
             ) : note.status === "failed" ? (
               <AlertCircle className="h-3 w-3" />
             ) : (
-              <Loader2 className={`h-3 w-3 ${note.status === "processing" ? "animate-spin" : ""}`} />
+              <Loader2 className={`h-3 w-3 ${(note.status === "processing" || note.status === "pending") ? "animate-spin" : ""}`} />
             )}
             {status.label}
           </span>

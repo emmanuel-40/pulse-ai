@@ -209,8 +209,8 @@ function Landing() {
             <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-6 shadow-2xl shadow-black/20">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">What it feels like</p>
               <div className="mt-4 space-y-3">
-                <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-4"><p className="text-xs text-slate-500">You save</p><p className="mt-1 text-sm text-slate-200">“Meeting with team. Need to deploy backend Friday and confirm Redis cache.”</p></div>
-                <div className="rounded-2xl border border-violet-400/20 bg-violet-500/10 p-4"><p className="text-xs text-violet-200">PulseAI returns</p><p className="mt-1 text-sm text-slate-100">Summary + action items + keywords, ready to act on.</p><p className="mt-2 text-xs text-slate-300">Action: Deploy backend Friday · Confirm Redis cache</p></div>
+                <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-4"><p className="text-xs text-slate-500">You save</p><p className="mt-1 text-sm text-slate-200">"Team meeting: design review moved to Tuesday 2pm. Sarah will share the updated mockups, and we need feedback before Friday."</p></div>
+                <div className="rounded-2xl border border-violet-400/20 bg-violet-500/10 p-4"><p className="text-xs text-violet-200">PulseAI returns</p><p className="mt-1 text-sm text-slate-100">A clear summary, key points, and action items from your note.</p><p className="mt-2 text-xs text-slate-300">Action: Review mockups before Friday ? Sarah to share updated mockups</p></div>
               </div>
               <button onClick={openAuth} className="mt-5 w-full rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15">Create your account</button>
             </div>
