@@ -1,14 +1,18 @@
 ﻿import { ArrowRight, LogOut, Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiStatus } from "./components/ApiStatus";
 import { AskNotesPanel } from "./components/AskNotesPanel";
 import { NoteForm } from "./components/NoteForm";
 import { NoteList } from "./components/NoteList";
 import { useAuth } from "./hooks/useAuth";
+import { useToast } from "./components/Toast";
 
 function AuthCard() {
   const a = useAuth();
+  const toast = useToast();
+  useEffect(() => { if (a.error) toast.error(a.error); }, [a.error, toast]);
+  useEffect(() => { if (a.notice) toast.info(a.notice); }, [a.notice, toast]);
   const title =
     a.mode === "login" ? "Sign in to PulseAI" :
     a.mode === "register" ? "Create an account" :
@@ -79,8 +83,6 @@ function AuthCard() {
           </label>
         )}
 
-        {a.error ? <p className="text-sm text-rose-300">{a.error}</p> : null}
-        {a.notice ? <p className="text-sm text-emerald-300">{a.notice}</p> : null}
 
         <button disabled={a.registerMutation.isPending || a.loginMutation.isPending || a.verifyMutation.isPending || a.forgotMutation.isPending || a.resetMutation.isPending}
           className="w-full rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-400 disabled:opacity-60" type="submit">

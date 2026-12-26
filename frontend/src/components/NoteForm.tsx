@@ -3,6 +3,7 @@ import { FileText, FileUp, Loader2, Mic, Sparkles, Square, UploadCloud, X } from
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 
 import { createNote, extractAttachment, transcribeAudio } from "../api/client";
+import { useToast } from "./Toast";
 import { trimVoiceActivity, warmUpVoiceTrim } from "../lib/speechTrim";
 import { createNoteInputSchema, type CreateNoteInput } from "../types";
 import { newRequestKey } from "../utils/requestKey";
@@ -16,6 +17,7 @@ type Mode = "write" | "upload" | "voice";
 
 export function NoteForm() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -34,7 +36,6 @@ export function NoteForm() {
   const [recording, setRecording] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [requestKey, setRequestKey] = useState(() => newRequestKey());
-  const [error, setError] = useState("");
 
   useEffect(() => {
     if (mode === "voice") warmUpVoiceTrim();
@@ -72,11 +73,11 @@ export function NoteForm() {
       setCharCount(null);
       setSourceType("text");
       setRequestKey(newRequestKey());
-      setError("");
+      
       await queryClient.invalidateQueries({ queryKey: ["notes"] });
     },
     onError: (err) => {
-      setError(err instanceof Error ? err.message : "Could not save that note");
+      toast.error(err instanceof Error ? err.message : "Could not save that note");
     },
   });
 
@@ -85,10 +86,10 @@ export function NoteForm() {
     const name = file.name.toLowerCase();
     const ok = allowed.some((ext) => name.endsWith(ext));
     if (!ok) {
-      setError("Unsupported file type. Please upload TXT, MD, CSV, JSON, PDF, or DOCX.");
+      toast.error("Unsupported file type. Please upload TXT, MD, CSV, JSON, PDF, or DOCX.");
       return;
     }
-    setError("");
+    
     setExtracting(true);
     setContent("");
     setFileName(file.name);
@@ -101,7 +102,7 @@ export function NoteForm() {
       setCharCount(result.char_count);
       setSourceType("file");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read that file");
+      toast.error(err instanceof Error ? err.message : "Could not read that file");
     } finally {
       setExtracting(false);
     }
@@ -130,11 +131,11 @@ export function NoteForm() {
   async function transcribeBlob(blob: Blob, name: string) {
     const maxBytes = 5 * 1024 * 1024;
     if (blob.size > maxBytes) {
-      setError("Audio file is too large. Max size is 5 MB.");
+      toast.error("Audio file is too large. Max size is 5 MB.");
       return;
     }
     setTranscribing(true);
-    setError("");
+    
     setContent("");
     setFileName(name);
     setCharCount(null);
@@ -154,16 +155,16 @@ export function NoteForm() {
       setCharCount(result.text.length);
       if (!title.trim()) setTitle("Voice note");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not transcribe that recording");
+      toast.error(err instanceof Error ? err.message : "Could not transcribe that recording");
     } finally {
       setTranscribing(false);
     }
   }
 
   async function startRecording() {
-    setError("");
+    
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError("Voice recording is not supported in this browser.");
+      toast.error("Voice recording is not supported in this browser.");
       return;
     }
     try {
@@ -177,7 +178,7 @@ export function NoteForm() {
       const recorder = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-      recorder.onerror = () => { setError("Recording failed. Please try again."); setRecording(false); };
+      recorder.onerror = () => { toast.error("Recording failed. Please try again."); setRecording(false); };
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         mediaStreamRef.current = null;
@@ -189,7 +190,7 @@ export function NoteForm() {
       recorder.start();
       setRecording(true);
     } catch {
-      setError("Microphone access was blocked. Please allow microphone access and try again.");
+      toast.error("Microphone access was blocked. Please allow microphone access and try again.");
     }
   }
 
@@ -209,7 +210,7 @@ export function NoteForm() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
+    
 
     const parsed = createNoteInputSchema.safeParse({
       title: title.trim() || null,
@@ -221,14 +222,14 @@ export function NoteForm() {
       const issue = parsed.error.issues[0];
       const field = issue?.path?.[0];
       if (field === "content") {
-        setError("Please write a note before saving.");
+        toast.error("Please write a note before saving.");
         return;
       }
       if (field === "title") {
-        setError("The title is too long. Please use a shorter title.");
+        toast.error("The title is too long. Please use a shorter title.");
         return;
       }
-      setError("Please check your note and try again.");
+      toast.error("Please check your note and try again.");
       return;
     }
 
@@ -343,8 +344,6 @@ export function NoteForm() {
           <textarea id="content" className="field min-h-[160px] resize-y" value={content} onChange={(event) => { setContent(event.target.value); if (mode === "write" && sourceType !== "file" && sourceType !== "audio") setSourceType("text"); }} placeholder={mode === "voice" ? "Record or upload audio to generate a transcript..." : "Paste meeting notes, a transcript, or anything worth remembering"} maxLength={20000} />
           <p className="mt-1.5 text-[11px] text-slate-500">{content.length.toLocaleString()} / 20,000 characters</p>
         </div>
-
-        {error && <p className="error-box">{error}</p>}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="flex items-center gap-1.5 text-[11px] text-slate-500"><Sparkles className="h-3.5 w-3.5 text-violet-400/70" /> Processed automatically</p>
