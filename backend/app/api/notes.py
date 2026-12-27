@@ -104,6 +104,9 @@ def _set_transcribe_job(cache: Cache, job_id: str, payload: dict) -> None:
     safe_set(cache, _transcribe_job_key(job_id), dumps(payload), 60 * 30)
 
 
+ALLOWED_TRANSCRIBE_LANGUAGES = {"ig", "fr", "pt", "es"}
+
+
 def _run_transcribe_job(
     cache: Cache,
     *,
@@ -112,9 +115,10 @@ def _run_transcribe_job(
     content_type: str | None,
     filename: str,
     transcript_cache_key: str,
+    language: str | None = None,
 ) -> None:
     try:
-        result = transcribe_audio(data=data, content_type=content_type, filename=filename)
+        result = transcribe_audio(data=data, content_type=content_type, filename=filename, language=language)
         safe_set(cache, transcript_cache_key, result.text, 60 * 60 * 24)
         _set_transcribe_job(cache, job_id, {
             "job_id": job_id,
@@ -145,9 +149,13 @@ def _run_transcribe_job(
 async def transcribe_note_audio_endpoint(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    language: str | None = Form(default=None),
     cache: Cache = Depends(get_cache),
     current_user: User = Depends(get_current_user),
 ) -> TranscribeJobResponse:
+    selected_language = (language or "").strip().lower() or None
+    if selected_language and selected_language not in ALLOWED_TRANSCRIBE_LANGUAGES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported transcription language.")
     try:
         # Blocking Redis call: keep it off the event loop (this endpoint is async).
         await run_in_threadpool(
@@ -172,7 +180,7 @@ async def transcribe_note_audio_endpoint(
     # Cache transcript for identical audio to avoid re-transcribing the same file.
     import hashlib
     audio_hash = hashlib.sha256(data).hexdigest()
-    transcript_cache_key = f"transcript:{audio_hash}"
+    transcript_cache_key = f"transcript:{audio_hash}:{selected_language or 'auto'}"
     cached = safe_get(cache, transcript_cache_key)
     filename = file.filename or "voice-note.webm"
     job_id = uuid.uuid4().hex
@@ -201,6 +209,7 @@ async def transcribe_note_audio_endpoint(
         content_type=file.content_type,
         filename=filename,
         transcript_cache_key=transcript_cache_key,
+        language=selected_language,
     )
     return TranscribeJobResponse(job_id=job_id, status="pending", filename=filename)
 

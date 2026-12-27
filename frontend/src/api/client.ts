@@ -238,10 +238,11 @@ export async function extractAttachment(file: File): Promise<AttachmentExtract> 
   return parseResponse(response, attachmentExtractSchema);
 }
 
-export async function transcribeAudio(file: Blob): Promise<TranscribeResponse> {
+export async function transcribeAudio(file: Blob, language?: string): Promise<TranscribeResponse> {
   const formData = new FormData();
   const name = file instanceof File && file.name ? file.name : "voice-note.webm";
   formData.append("file", file, name);
+  if (language) formData.append("language", language);
   const response = await request("/api/notes/transcribe", { method: "POST", body: formData, timeoutMs: 300000 });
   const job = await parseResponse(response, transcribeJobResponseSchema);
 

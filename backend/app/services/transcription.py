@@ -49,7 +49,7 @@ def _filename_for_content_type(content_type: str | None) -> str:
     return "voice-note.webm"
 
 
-def transcribe_audio(*, data: bytes, content_type: str | None, filename: str | None = None) -> TranscriptResult:
+def transcribe_audio(*, data: bytes, content_type: str | None, filename: str | None = None, language: str | None = None) -> TranscriptResult:
     api_key = (settings.groq_api_key or "").strip()
     if not api_key:
         raise TranscriptionError("Voice transcription is not configured right now. Please try again later.")
@@ -66,12 +66,16 @@ def transcribe_audio(*, data: bytes, content_type: str | None, filename: str | N
 
     name = filename or _filename_for_content_type(ct)
     model = settings.groq_whisper_model
+    selected_language = (language or "").strip().lower() or None
 
     def request() -> dict:
+        payload = {"model": model, "response_format": "json", "temperature": "0"}
+        if selected_language:
+            payload["language"] = selected_language
         response = _http.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers={"Authorization": f"Bearer {api_key}"},
-            data={"model": model, "response_format": "json", "temperature": "0"},
+            data=payload,
             files={"file": (name, data, ct or "audio/webm")},
         )
         if response.status_code >= 400:

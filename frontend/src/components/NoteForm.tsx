@@ -36,6 +36,7 @@ export function NoteForm() {
   const [recording, setRecording] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [requestKey, setRequestKey] = useState(() => newRequestKey());
+  const [audioLanguage, setAudioLanguage] = useState("");
 
   useEffect(() => {
     if (mode === "voice") warmUpVoiceTrim();
@@ -148,7 +149,7 @@ export function NoteForm() {
           ? `[voice] dropped ${Math.round(trim.removedRatio * 100)}% non-speech audio`
           : `[voice] uploaded original (${trim.reason})`,
       );
-      const result = await transcribeAudio(trim.file);
+      const result = await transcribeAudio(trim.file, audioLanguage || undefined);
       setContent(result.text);
       setSourceType("audio");
       setFileName(result.filename || name);
@@ -290,6 +291,17 @@ export function NoteForm() {
 
         {mode === "voice" && (
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+            <div className="mb-3">
+              <label className="label" htmlFor="audio-language">Audio language</label>
+              <select id="audio-language" className="field max-w-xs" value={audioLanguage} onChange={(e) => setAudioLanguage(e.target.value)} disabled={transcribing || recording}>
+                <option value="">Auto-detect</option>
+                <option value="ig">Igbo</option>
+                <option value="fr">French</option>
+                <option value="pt">Portuguese</option>
+                <option value="es">Spanish</option>
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500">Choose the main language in the audio for better transcription.</p>
+            </div>
             <div className="flex flex-wrap items-center gap-3">
               {!recording ? (
                 <button type="button" onClick={() => void startRecording()} disabled={transcribing} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-400 disabled:opacity-60">
