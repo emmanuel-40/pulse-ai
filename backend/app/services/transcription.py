@@ -68,10 +68,10 @@ def transcribe_audio(*, data: bytes, content_type: str | None, filename: str | N
     model = settings.groq_whisper_model
     selected_language = (language or "").strip().lower() or None
 
-    def request() -> dict:
+    def request(selected_lang: str | None = selected_language) -> dict:
         payload = {"model": model, "response_format": "json", "temperature": "0"}
-        if selected_language:
-            payload["language"] = selected_language
+        if selected_lang:
+            payload["language"] = selected_lang
         response = _http.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers={"Authorization": f"Bearer {api_key}"},
@@ -85,9 +85,12 @@ def transcribe_audio(*, data: bytes, content_type: str | None, filename: str | N
                 detail = str((body.get("error") or {}).get("message") or body.get("message") or "")
             except Exception:
                 detail = (response.text or "")[:200]
+            # If the chosen language isn't supported by the provider, retry with auto-detect.
+            if selected_lang and response.status_code == 400 and "language" in detail.lower():
+                return request(None)
             if detail:
-                raise TranscriptionError(f"Could not transcribe that audio: {detail}")
-            raise TranscriptionError(f"Could not transcribe that audio (status {response.status_code}).")
+                raise TranscriptionError("Could not transcribe that audio. Please try a different language or use Auto-detect.")
+            raise TranscriptionError("Could not transcribe that audio. Please try again.")
         return response.json()
 
     try:
