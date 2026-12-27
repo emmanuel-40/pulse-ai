@@ -295,7 +295,6 @@ export function NoteForm() {
               <label className="label" htmlFor="audio-language">Audio language</label>
               <select id="audio-language" className="field max-w-xs" value={audioLanguage} onChange={(e) => setAudioLanguage(e.target.value)} disabled={transcribing || recording}>
                 <option value="">Auto-detect</option>
-                <option value="ig">Igbo</option>
                 <option value="fr">French</option>
                 <option value="pt">Portuguese</option>
                 <option value="es">Spanish</option>

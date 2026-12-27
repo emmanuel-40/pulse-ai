@@ -105,7 +105,7 @@ def _set_transcribe_job(cache: Cache, job_id: str, payload: dict) -> None:
     safe_set(cache, _transcribe_job_key(job_id), dumps(payload), 60 * 30)
 
 
-ALLOWED_TRANSCRIBE_LANGUAGES = {"ig", "fr", "pt", "es"}
+ALLOWED_TRANSCRIBE_LANGUAGES = {"fr", "pt", "es"}
 
 
 def _run_transcribe_job(
