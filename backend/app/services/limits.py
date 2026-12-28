@@ -45,14 +45,7 @@ def _usage_key(*, action: str, user_id: UUID | None = None, identity: str | None
 
 
 def _incr(cache, key: str) -> int:
-    """Increment a usage counter, falling back to an in-process one.
-
-    While the shared cache is unreachable, limits keep being enforced at
-    process granularity instead of failing open (which would mean unlimited
-    AI/transcribe usage for as long as Redis is down). `incr_with_ttl` is
-    atomic in both implementations - Redis INCR in a transaction, a lock in
-    memory - so concurrent requests can never both read the same count.
-    """
+    """Increment a usage counter, falling back to an in-process one."""
     global _warned_backstop
     try:
         return int(cache.incr_with_ttl(key, _seconds_until_utc_midnight()))
@@ -66,13 +59,30 @@ def _incr(cache, key: str) -> int:
         return int(_local_backstop.incr_with_ttl(key, _seconds_until_utc_midnight()))
 
 
-def _peek(cache, key: str) -> int:
-    """Read a counter without moving it (0 when it cannot be read)."""
+def _consume(cache, key: str, limit: int) -> tuple[bool, int]:
+    """Atomically reserve one slot. Falls back to in-process counter when Redis is unavailable."""
+    global _warned_backstop
+    ttl = _seconds_until_utc_midnight()
     try:
-        raw = cache.get(key)
-        return int(raw) if raw is not None else 0
+        return cache.consume(key, limit, ttl)
     except Exception:
-        return 0
+        if not _warned_backstop:
+            _warned_backstop = True
+            logger.warning(
+                "usage cache unavailable; enforcing limits with in-process counters",
+                exc_info=True,
+            )
+        return _local_backstop.consume(key, limit, ttl)
+
+
+def _refund(cache, key: str) -> None:
+    try:
+        cache.decr(key)
+    except Exception:
+        try:
+            _local_backstop.decr(key)
+        except Exception:
+            return
 
 
 def enforce_daily_limit(
@@ -88,12 +98,10 @@ def enforce_daily_limit(
         return
     try:
         key = _usage_key(action=action, user_id=user_id, identity=identity, scope=scope)
-        count = _incr(cache, key)
+        allowed, _count = _consume(cache, key, limit)
     except Exception:
-        # Caller mistake (no identity for a user scope); cache errors never
-        # reach here because _incr handles them.
         return
-    if count > limit:
+    if not allowed:
         raise DailyLimitExceeded(action, limit, scope=scope)
 
 
@@ -106,50 +114,39 @@ def enforce_usage_limit(
     user_id: UUID | None = None,
     identity: str | None = None,
 ) -> None:
-    """Enforce global then per-user/identity limits for a shared resource.
+    """Enforce per-user and global daily limits atomically.
 
-    Callers who are already at their own limit are refused BEFORE the shared
-    counter moves: otherwise a retry loop over its personal limit would
-    silently burn the whole demo's daily budget while being rejected.
+    Each counter is consumed with an atomic check-and-increment (Redis Lua /
+    in-memory lock), so concurrent requests cannot slip past the limit.
+    If a later limit rejects the request, previously consumed counters in this
+    call are refunded.
     """
     from app.core.config import settings
 
     total_user_limit = int(getattr(settings, "daily_total_limit", 0) or 0)
     total_global_limit = int(getattr(settings, "daily_total_global_limit", 0) or 0)
 
-    scoped = (user_id is not None or identity is not None) and user_limit > 0
-    if scoped:
-        user_key = _usage_key(action=action, user_id=user_id, identity=identity, scope="user")
-        if _peek(cache, user_key) >= user_limit:
-            raise DailyLimitExceeded(action, user_limit, scope="user")
-        if total_user_limit > 0:
-            total_key = _usage_key(action="total_actions", user_id=user_id, identity=identity, scope="user")
-            if _peek(cache, total_key) >= total_user_limit:
-                raise DailyLimitExceeded("daily actions", total_user_limit, scope="user")
+    reserved: list[str] = []
+    scoped = (user_id is not None or identity is not None)
 
+    def _reserve(key: str, limit: int, label: str, scope: str) -> None:
+        if limit <= 0:
+            return
+        allowed, _ = _consume(cache, key, limit)
+        if not allowed:
+            for k in reversed(reserved):
+                _refund(cache, k)
+            raise DailyLimitExceeded(label, limit, scope=scope)
+        reserved.append(key)
+
+    if scoped and user_limit > 0:
+        _reserve(_usage_key(action=action, user_id=user_id, identity=identity, scope="user"), user_limit, action, "user")
+    if scoped and total_user_limit > 0:
+        _reserve(_usage_key(action="total_actions", user_id=user_id, identity=identity, scope="user"), total_user_limit, "daily actions", "user")
     if global_limit > 0:
-        enforce_daily_limit(cache, action=action, limit=global_limit, scope="global")
+        _reserve(_usage_key(action=action, scope="global"), global_limit, action, "global")
     if total_global_limit > 0:
-        enforce_daily_limit(cache, action="total_actions", limit=total_global_limit, scope="global")
-
-    if scoped:
-        enforce_daily_limit(
-            cache,
-            action=action,
-            limit=user_limit,
-            user_id=user_id,
-            identity=identity,
-            scope="user",
-        )
-        if total_user_limit > 0:
-            enforce_daily_limit(
-                cache,
-                action="total_actions",
-                limit=total_user_limit,
-                user_id=user_id,
-                identity=identity,
-                scope="user",
-            )
+        _reserve(_usage_key(action="total_actions", scope="global"), total_global_limit, "daily actions", "global")
 
 
 def raise_limit_http(exc: DailyLimitExceeded) -> None:

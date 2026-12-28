@@ -28,6 +28,10 @@ class Cache(Protocol):
 
     def incr_with_ttl(self, key: str, ttl: int) -> int: ...
 
+    def consume(self, key: str, limit: int, ttl: int) -> tuple[bool, int]: ...
+
+    def decr(self, key: str) -> int: ...
+
 
 class InMemoryCache:
     """Small cache used by tests and as a safe fallback."""
@@ -93,6 +97,42 @@ class InMemoryCache:
             self._data[key] = (str(new_value), expires_at)
             return new_value
 
+    def consume(self, key: str, limit: int, ttl: int) -> tuple[bool, int]:
+        """Atomically reserve one slot if under limit. Prevents overage under concurrency."""
+        with self._lock:
+            now = __import__("time").monotonic()
+            entry = self._data.get(key)
+            if entry is None or (entry[1] is not None and entry[1] < now):
+                if limit <= 0:
+                    return True, 0
+                self._data[key] = ("1", now + ttl if ttl > 0 else None)
+                return True, 1
+            value, expires_at = entry
+            try:
+                current = int(value)
+            except (TypeError, ValueError):
+                current = 0
+            if current >= limit:
+                self._data[key] = (str(current), expires_at)
+                return False, current
+            new_value = current + 1
+            self._data[key] = (str(new_value), expires_at)
+            return True, new_value
+
+    def decr(self, key: str) -> int:
+        with self._lock:
+            entry = self._data.get(key)
+            if entry is None:
+                return 0
+            value, expires_at = entry
+            try:
+                current = int(value)
+            except (TypeError, ValueError):
+                current = 0
+            new_value = max(0, current - 1)
+            self._data[key] = (str(new_value), expires_at)
+            return new_value
+
 
 class RedisCache:
     def __init__(self, client: redis.Redis) -> None:
@@ -124,6 +164,34 @@ class RedisCache:
         pipe.expire(key, ttl, nx=True)
         count, _ = pipe.execute()
         return int(count)
+
+    def consume(self, key: str, limit: int, ttl: int) -> tuple[bool, int]:
+        """Atomically reserve one slot if under limit (Redis Lua)."""
+        script = """
+        local current = redis.call('GET', KEYS[1])
+        if not current then
+          redis.call('SET', KEYS[1], 1, 'EX', ARGV[2])
+          return {1, 1}
+        end
+        current = tonumber(current)
+        local limit = tonumber(ARGV[1])
+        if current >= limit then
+          return {0, current}
+        end
+        local nextv = redis.call('INCR', KEYS[1])
+        local ttl = redis.call('TTL', KEYS[1])
+        if ttl < 0 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+        return {1, nextv}
+        """
+        allowed, count = self.client.eval(script, 1, key, int(limit), int(ttl))
+        return bool(int(allowed)), int(count)
+
+    def decr(self, key: str) -> int:
+        val = self.client.decr(key)
+        if int(val) < 0:
+            self.client.set(key, 0, keepttl=True)
+            return 0
+        return int(val)
 
 
 _cache: Cache | None = None
