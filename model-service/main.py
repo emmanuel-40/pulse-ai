@@ -2,7 +2,7 @@ import logging
 
 from category_model import get_transformer_classifier
 from embedding_service import embed_texts
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from hf_nlp import get_finetuned_summarizer
 from schemas import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse
 from service import analyze_text
@@ -36,7 +36,15 @@ def healthz() -> dict[str, str]:
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
-    return analyze_text(request)
+    try:
+        return analyze_text(request)
+    except RuntimeError:
+        # Production has no extractive fallback: fail the request instead of
+        # returning an invented summary.
+        raise HTTPException(
+            status_code=503,
+            detail="No summarizer available for this note",
+        )
 
 
 @app.post("/embed", response_model=EmbedResponse)

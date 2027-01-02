@@ -215,14 +215,19 @@ def analyze_text(request: AnalyzeRequest) -> AnalyzeResponse:
         return False
 
     if is_production:
-        # Production: prefer Groq (model service may be unavailable/costly to host).
-        _try_groq() or _try_hf() or _try_finetuned()
+        # Production: Groq is the only summarizer. There is no finetuned/HF
+        # or extractive fallback in production.
+        _try_groq()
     else:
-        # Local/dev: prefer our fine-tuned summarizer first, then Groq as fallback.
+        # Local/dev: prefer our fine-tuned summarizer first, then Groq.
         _try_finetuned() or _try_hf() or _try_groq()
 
-    # Final fallback: extractive summary.
     if not summary:
+        if is_production:
+            # No extractive fallback in production: fail loudly instead of
+            # inventing a rule-based summary.
+            raise RuntimeError("No summarizer available for this note")
+        # Local/dev only: deterministic rules for short notes.
         summary = build_summary(content)
         summary_model = "extractive-sum"
 

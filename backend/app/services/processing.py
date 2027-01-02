@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import os
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -122,6 +123,15 @@ def analyze_locally(content: str) -> dict[str, object]:
     }
 
 
+def _is_production() -> bool:
+    """True when running as the hosted (Render) deployment.
+
+    Production requires a real summarizer (model service or Groq). There is
+    deliberately no rule-based/extractive summary fallback in production.
+    """
+    return os.getenv("APP_ENV", settings.app_env).lower() == "production"
+
+
 def analyze_content(
     note: Note,
     cache: Cache | None = None,
@@ -135,10 +145,22 @@ def analyze_content(
     }
     result = analyze_note(payload, cache=cache, user_id=user_id)
     if result is None:
+        if _is_production():
+            raise RuntimeError(
+                "Note analysis unavailable: no summary model configured or reachable"
+            )
         return analyze_locally(note.content)
 
+    summary = str(result.get("summary") or "")
+    if not summary:
+        if _is_production():
+            raise RuntimeError(
+                "Note analysis unavailable: model returned an empty summary"
+            )
+        summary = build_summary(note.content)
+
     return {
-        "summary": str(result.get("summary") or build_summary(note.content)),
+        "summary": summary,
         "action_items": [str(item) for item in (result.get("action_items") or [])][:5],
         "keywords": [str(item) for item in (result.get("keywords") or [])][:8],
         "category": str(result.get("category") or detect_category(note.content)),

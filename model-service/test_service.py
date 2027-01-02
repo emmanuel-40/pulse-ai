@@ -1,3 +1,5 @@
+import pytest
+
 from schemas import AnalyzeRequest
 from service import analyze_text
 
@@ -31,3 +33,13 @@ def test_analyze_handles_short_note() -> None:
 
     assert result.summary == "Buy milk tomorrow"
     assert result.category == "personal"
+
+
+def test_analyze_raises_in_production_without_summarizer(monkeypatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setattr("service.summarize_with_groq", lambda content: None)
+
+    with pytest.raises(RuntimeError, match="No summarizer"):
+        analyze_text(
+            AnalyzeRequest(content="This note has enough words to pass the summarizer gate " * 2)
+        )
